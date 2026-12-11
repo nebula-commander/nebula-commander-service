@@ -20,15 +20,18 @@ services:
       # Example: https://nc.example.com or http://localhost:8000
       NEBULA_COMMANDER_SERVER: "https://nc.example.com"
 
-      # Enable DNS service for this client. When true, and when this node is a
-      # lighthouse, the container will poll Nebula Commander for dnsmasq config
-      # (network is determined from the device token) and run dnsmasq on the
-      # Nebula IP:53. When false or unset, the container does not serve DNS.
+      # Serve the network's DNS domain. When true, and when this node is a lighthouse,
+      # the container polls Nebula Commander for its DNS config and runs CoreDNS on the
+      # Nebula IP:53 with per-client views: each node resolves only the names of nodes
+      # it can reach. Names outside the domain go to the network's upstream servers.
+      # DNS arriving on any interface but Nebula is dropped (an nftables table; needs
+      # the NET_ADMIN capability above). Servers too old for per-client views get
+      # dnsmasq instead, where every node sees every name. When false or unset, the
+      # container does not serve DNS.
       # SERVE_DNS: "true"
 
-      # How often (in seconds) to poll the dnsmasq config endpoint when this node
-      # is a lighthouse. If the config has not changed (ETag / hash matches),
-      # no dnsmasq reload occurs. On non-lighthouses, dnsmasq stays disabled.
+      # How often (in seconds) to poll for DNS config changes when this node is a
+      # lighthouse. Unchanged config (ETag match) costs one 304 response.
       NEBULA_DNS_POLL_INTERVAL: "60"
 
       # Directory where ncclient will write Nebula config.yaml and certs (under the data volume).

@@ -1,0 +1,304 @@
+#!/usr/bin/env bash
+# Lighthouse DNS for the network's domain (SERVE_DNS=true, lighthouses only).
+#
+# Polls Nebula Commander for a CoreDNS Corefile (GET /api/device/Corefile) and runs
+# CoreDNS on the lighthouse's Nebula IP. The Corefile carries per-client views: each
+# node resolves only the names of nodes it can reach. CoreDNS's reload plugin picks up a
+# changed Corefile by itself, so config changes need no restart.
+#
+# Servers older than the Corefile endpoint get the previous behaviour: dnsmasq with
+# GET /api/device/dnsmasq.conf (every node sees every name). The Corefile endpoint is
+# retried now and then, so a server upgrade switches the lighthouse over.
+#
+# Views tell clients apart by source IP, which Nebula ties to each node's certificate -
+# but only for packets that come in over Nebula. An nftables table drops DNS to the
+# Nebula IP arriving on any other interface (needs NET_ADMIN, as in docker-compose.yml).
+
+set -u
+
+SERVER="${NEBULA_COMMANDER_SERVER:-}"
+POLL_INTERVAL="${NEBULA_DNS_POLL_INTERVAL:-60}"
+OUTPUT_DIR="${NEBULA_OUTPUT_DIR:-/etc/nebula}"
+TOKEN_FILE="${NEBULA_DEVICE_TOKEN_FILE:-/etc/nebula-commander/token}"
+
+if [ -z "${SERVER}" ]; then
+  echo "NEBULA_COMMANDER_SERVER is required" >&2
+  exit 1
+fi
+
+COREFILE="/etc/coredns/Corefile"
+DNSMASQ_CONF="/etc/dnsmasq.d/nebula.conf"
+GUARD_TABLE="nebula_commander_dns"
+# Polls between retries of the Corefile endpoint while falling back to dnsmasq.
+FALLBACK_RETRY_POLLS="${NEBULA_DNS_FALLBACK_RETRY_POLLS:-60}"
+
+FETCH_MODE="coredns"   # endpoint being polled: coredns | dnsmasq
+FALLBACK_POLLS=0
+MODE=""                # server running: coredns | dnsmasq | "" (none)
+PID=""
+LISTEN_IP=""
+ETAG=""
+LAST_NOTE=""
+
+# Log a poll outcome once, not on every poll while it stays the same.
+note() {
+  if [ "$1" != "${LAST_NOTE}" ]; then
+    echo "$1" >&2
+    LAST_NOTE="$1"
+  fi
+}
+
+# ncclient 0.8.0+ writes each network's config to <output>/networks/<id>/config.yaml and
+# keeps its token in tokens/<id> next to TOKEN_FILE. A container runs one network: use
+# the first one found, falling back to the pre-0.8.0 paths.
+config_yaml_path() {
+  local f
+  for f in "${OUTPUT_DIR%/}"/networks/*/config.yaml; do
+    [ -f "${f}" ] && { echo "${f}"; return; }
+  done
+  echo "${OUTPUT_DIR%/}/config.yaml"
+}
+
+token_path() {
+  local f
+  for f in "$(dirname "${TOKEN_FILE}")"/tokens/*; do
+    [ -f "${f}" ] && { echo "${f}"; return; }
+  done
+  echo "${TOKEN_FILE}"
+}
+
+is_lighthouse_from_config() {
+  [ -f "$1" ] && grep -q "am_lighthouse: true" "$1"
+}
+
+serve_dns_enabled() {
+  case "$(printf '%s' "${SERVE_DNS:-}" | tr '[:upper:]' '[:lower:]')" in
+    1|true|yes|on) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+running() {
+  [ -n "${PID}" ] && kill -0 "${PID}" 2>/dev/null
+}
+
+conf_path() {
+  if [ "$1" = "coredns" ]; then echo "${COREFILE}"; else echo "${DNSMASQ_CONF}"; fi
+}
+
+# The Nebula IP a config binds to: CoreDNS "bind <ip>", dnsmasq "listen-address=<ip>".
+listen_ip_of() {
+  if [ "$1" = "coredns" ]; then
+    awk '$1 == "bind" { print $2; exit }' "$2" 2>/dev/null
+  else
+    sed -n 's/^listen-address=//p' "$2" 2>/dev/null | head -n 1
+  fi
+}
+
+iface_of_ip() {
+  ip -o addr show 2>/dev/null | awk -v ip="$1" '{ split($4, a, "/"); if (a[1] == ip) { print $2; exit } }'
+}
+
+# Wait until Nebula has assigned the IP, so binding doesn't fail with
+# "Cannot assign requested address" while the interface is still coming up.
+wait_for_ip() {
+  local waited=0
+  while [ "${waited}" -lt 90 ]; do
+    [ -n "$(iface_of_ip "$1")" ] && return 0
+    sleep 2
+    waited=$((waited + 2))
+  done
+  echo "Warning: ${1} not assigned after 90s; the DNS server may fail to bind." >&2
+}
+
+# Drop DNS to the Nebula IP unless it arrives over Nebula (or from this host itself).
+apply_guard() {
+  local ip="$1" iface fam
+  iface="$(iface_of_ip "${ip}")"
+  if [ -z "${iface}" ]; then
+    echo "Warning: no interface holds ${ip}; DNS interface guard not installed." >&2
+    return
+  fi
+  case "${ip}" in *:*) fam="ip6" ;; *) fam="ip" ;; esac
+  # "table" then "delete table" makes the replace atomic and idempotent.
+  if ! nft -f - <<EOF
+table inet ${GUARD_TABLE}
+delete table inet ${GUARD_TABLE}
+table inet ${GUARD_TABLE} {
+  chain input {
+    type filter hook input priority -5; policy accept;
+    ${fam} daddr ${ip} udp dport 53 iifname != { "lo", "${iface}" } drop
+    ${fam} daddr ${ip} tcp dport 53 iifname != { "lo", "${iface}" } drop
+  }
+}
+EOF
+  then
+    echo "Warning: could not install the DNS interface guard (does the container have NET_ADMIN?)." >&2
+    echo "Warning: hosts on other interfaces could query ${ip}:53 with a forged node address." >&2
+  fi
+}
+
+remove_guard() {
+  nft delete table inet "${GUARD_TABLE}" 2>/dev/null || true
+}
+
+stop_server() {
+  if running; then
+    kill "${PID}" 2>/dev/null || true
+    wait "${PID}" 2>/dev/null || true
+  fi
+  # Strays from an earlier run of this service (s6 restarts it on exit).
+  pkill -x coredns 2>/dev/null || true
+  pkill -x dnsmasq 2>/dev/null || true
+  local waited=0
+  while { pgrep -x coredns || pgrep -x dnsmasq; } >/dev/null 2>&1 && [ "${waited}" -lt 10 ]; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  [ -n "${MODE}" ] && remove_guard
+  PID=""
+  MODE=""
+  LISTEN_IP=""
+}
+
+start_server() {
+  local mode="$1" conf ip
+  conf="$(conf_path "${mode}")"
+  stop_server
+  ip="$(listen_ip_of "${mode}" "${conf}")"
+  if [ -z "${ip}" ]; then
+    echo "DNS config has no listen address; not starting ${mode}." >&2
+    return
+  fi
+  wait_for_ip "${ip}"
+  apply_guard "${ip}"
+  # Foreground processes, so their logs go to the container logs.
+  if [ "${mode}" = "coredns" ]; then
+    coredns -conf "${conf}" &
+  else
+    dnsmasq --no-daemon --conf-file="${conf}" &
+  fi
+  PID=$!
+  MODE="${mode}"
+  LISTEN_IP="${ip}"
+}
+
+cleanup() {
+  stop_server
+  exit 0
+}
+trap cleanup TERM INT
+
+while true; do
+  CONFIG_YAML="$(config_yaml_path)"
+  if ! serve_dns_enabled || ! is_lighthouse_from_config "${CONFIG_YAML}"; then
+    [ -n "${MODE}" ] && stop_server
+    sleep "${POLL_INTERVAL}"
+    continue
+  fi
+
+  CURRENT_TOKEN_FILE="$(token_path)"
+  if [ ! -f "${CURRENT_TOKEN_FILE}" ]; then
+    echo "DNS poll: token file ${CURRENT_TOKEN_FILE} not found yet; waiting..." >&2
+    sleep "${POLL_INTERVAL}"
+    continue
+  fi
+  TOKEN="$(tr -d '\n\r' < "${CURRENT_TOKEN_FILE}")"
+
+  if [ "${FETCH_MODE}" = "dnsmasq" ]; then
+    FALLBACK_POLLS=$((FALLBACK_POLLS + 1))
+    if [ "${FALLBACK_POLLS}" -ge "${FALLBACK_RETRY_POLLS}" ]; then
+      FETCH_MODE="coredns"
+      FALLBACK_POLLS=0
+      ETAG=""
+    fi
+  fi
+  if [ "${FETCH_MODE}" = "coredns" ]; then
+    URL="${SERVER%/}/api/device/Corefile"
+  else
+    URL="${SERVER%/}/api/device/dnsmasq.conf"
+  fi
+
+  TMP_HEADERS="$(mktemp)"
+  TMP_BODY="$(mktemp)"
+  CURL_ARGS=(-sS -D "${TMP_HEADERS}" -o "${TMP_BODY}" --max-time 30 -w '%{http_code}')
+  [ -n "${TOKEN}" ] && CURL_ARGS+=(-H "Authorization: Bearer ${TOKEN}")
+  [ -n "${ETAG}" ] && CURL_ARGS+=(-H "If-None-Match: \"${ETAG}\"")
+  HTTP_CODE="$(curl "${CURL_ARGS[@]}" "${URL}" || true)"
+  [ -n "${HTTP_CODE}" ] || HTTP_CODE="000"
+
+  case "${HTTP_CODE}" in
+    200)
+      LAST_NOTE=""
+      ETAG_LINE="$(grep -i '^etag:' "${TMP_HEADERS}" | tail -n 1 || true)"
+      ETAG="$(printf '%s' "${ETAG_LINE#*:}" | tr -d ' "\r\n')"
+      CONF="$(conf_path "${FETCH_MODE}")"
+      mkdir -p "$(dirname "${CONF}")"
+      CHANGED=1
+      if [ -f "${CONF}" ] && cmp -s "${TMP_BODY}" "${CONF}"; then
+        CHANGED=0
+      else
+        # Atomic replace: CoreDNS's reload plugin must never read a half-written file.
+        cp "${TMP_BODY}" "${CONF}.tmp" && mv -f "${CONF}.tmp" "${CONF}"
+      fi
+      if ! running || [ "${MODE}" != "${FETCH_MODE}" ]; then
+        echo "Starting ${FETCH_MODE} with the network's DNS config."
+        start_server "${FETCH_MODE}"
+      elif [ "$(listen_ip_of "${MODE}" "${CONF}")" != "${LISTEN_IP}" ]; then
+        echo "Nebula IP changed; restarting ${MODE}."
+        start_server "${FETCH_MODE}"
+      elif [ "${CHANGED}" -eq 1 ] && [ "${MODE}" = "dnsmasq" ]; then
+        # dnsmasq reads host-record=/address= only at startup (SIGHUP rereads hosts
+        # files, not its config). CoreDNS reloads the Corefile by itself.
+        echo "DNS config changed; restarting dnsmasq."
+        start_server dnsmasq
+      elif [ "${CHANGED}" -eq 1 ]; then
+        echo "DNS config changed; CoreDNS reloads it within 10s."
+      fi
+      ;;
+    304)
+      LAST_NOTE=""
+      if ! running || [ "${MODE}" != "${FETCH_MODE}" ]; then
+        if [ -f "$(conf_path "${FETCH_MODE}")" ]; then
+          echo "DNS config unchanged; (re)starting ${FETCH_MODE} with the existing config."
+          start_server "${FETCH_MODE}"
+        else
+          ETAG=""
+        fi
+      fi
+      ;;
+    404)
+      if [ "${FETCH_MODE}" = "coredns" ] && grep -q '"detail":"Not Found"' "${TMP_BODY}"; then
+        # No such route: the server predates per-client views.
+        echo "Server has no Corefile endpoint; using dnsmasq without per-client DNS views until it is upgraded."
+        FETCH_MODE="dnsmasq"
+        FALLBACK_POLLS=0
+        ETAG=""
+        rm -f "${TMP_HEADERS}" "${TMP_BODY}"
+        continue
+      fi
+      note "DNS not served: $(head -c 200 "${TMP_BODY}" 2>/dev/null)"
+      [ -n "${MODE}" ] && stop_server
+      ETAG=""
+      ;;
+    403)
+      note "DNS not served: $(head -c 200 "${TMP_BODY}" 2>/dev/null)"
+      [ -n "${MODE}" ] && stop_server
+      ETAG=""
+      ;;
+    000)
+      note "DNS poll error: could not reach ${SERVER}; keeping the current DNS server running."
+      ;;
+    *)
+      note "DNS poll failed: HTTP ${HTTP_CODE} $(head -c 200 "${TMP_BODY}" 2>/dev/null)"
+      ;;
+  esac
+
+  rm -f "${TMP_HEADERS}" "${TMP_BODY}"
+  # Restart a server that died, with the config it last had.
+  if [ -n "${MODE}" ] && ! running; then
+    echo "${MODE} exited; restarting it." >&2
+    start_server "${MODE}"
+  fi
+  sleep "${POLL_INTERVAL}"
+done
