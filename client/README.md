@@ -79,9 +79,11 @@ Nebula Commander) and keeps its own token, config and DNS; the desktop apps show
 
 - **One exit node per device.** Accepting an exit node in one network replaces one
   in use in another network.
-- **Listen ports.** Two networks can't share a UDP port. If they ask for the same one,
-  the second network uses a port the OS picks, unless it's a lighthouse or relay
-  (which need a fixed port) - give one of them another listen port in Nebula Commander.
+- **Listen ports.** Two networks can't share a UDP port. New nodes use port 0 (the OS
+  picks one), so they don't clash. Nodes with a fixed port (4242: lighthouses, relays,
+  and nodes created before that default) can: if two ask for the same one, the second
+  network uses a port the OS picks, unless it's a lighthouse or relay (which need a
+  fixed port) - give one of them another listen port in Nebula Commander.
 - **Interface names.** Each network needs its own tun device. Servers older than 0.8.0
   call every network's device `nebula1`; when a second such network joins, ncclient
   names its device `nc-<network id>` instead (the first network keeps `nebula1`). The
