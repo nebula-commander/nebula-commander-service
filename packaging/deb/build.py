@@ -49,13 +49,13 @@ DIST_DIR = HERE / "dist"
 
 _DEB_ARCH_MAP = {"x86_64": "amd64", "aarch64": "arm64", "amd64": "amd64", "arm64": "arm64"}
 
-# The desktop app no longer imports client.config/client.token_store/
-# client.ncclient at all - everything goes through client/linux/dbus_client.py
+# The desktop app no longer imports ncclient.core.config/ncclient.core.token_store/
+# ncclient.cli at all - everything goes through client/linux/dbus_client.py
 # to the D-Bus service client/linux/dbus_server.py hosts inside the
 # privileged ncclient process instead (see client/linux/desktop.py's module
 # docstring). Only __init__.py is still needed, so `client` is unambiguously
 # a regular package (not relying on PEP 420 namespace-package behavior) for
-# the `from client.linux import ...` imports below to resolve.
+# the `from ncclient.linux import ...` imports below to resolve.
 _CLIENT_SOURCE_FILES = [
     "__init__.py",
 ]
