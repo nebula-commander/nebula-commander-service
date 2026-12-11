@@ -571,6 +571,25 @@ def reject_exit_node(output_dir: str, network: "str | None" = None, first_if_man
 # Deliberately not in _SETTABLE_KEYS: like routes, auto_update has its own functions,
 # which validate the window and (on deb/rpm installs) arm the systemd timer.
 
+# Version of the local control API that the desktop apps (pipe / D-Bus) speak.
+# Bump API_VERSION when a command is added or changed in a way an app should know
+# about, and raise MIN_APP_API_VERSION only when an app older than that stops
+# working. A service always supports the current and the previous API version, so
+# a service update never strands an installed app (see the apps' requires_service).
+API_VERSION = 2
+MIN_APP_API_VERSION = 1
+
+
+def get_api_version() -> dict:
+    from ncclient.core.version import VERSION
+
+    return {
+        "api_version": API_VERSION,
+        "min_app_api_version": MIN_APP_API_VERSION,
+        "service_version": VERSION,
+    }
+
+
 def get_update_status() -> dict:
     from ncclient.core import updates
     from ncclient.core.version import VERSION, is_dev_build

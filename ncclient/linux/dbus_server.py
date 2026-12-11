@@ -133,6 +133,10 @@ def _h_get_config_yaml(output_dir: str, msg) -> "tuple[str, tuple]":
     return "s", (service_api.get_config_yaml(output_dir),)
 
 
+def _h_get_api_version(output_dir: str, msg) -> "tuple[str, tuple]":
+    return "s", (json.dumps(service_api.get_api_version()),)
+
+
 def _h_get_update_status(output_dir: str, msg) -> "tuple[str, tuple]":
     return "s", (json.dumps(service_api.get_update_status()),)
 
@@ -246,6 +250,7 @@ _METHODS = {
     "AcceptExitNode": (_h_accept_exit_node, ACTION_MANAGE),
     "RejectExitNode": (_h_reject_exit_node, ACTION_MANAGE),
     "GetConfigYaml": (_h_get_config_yaml, ACTION_READ),
+    "GetApiVersion": (_h_get_api_version, ACTION_READ),
     "GetUpdateStatus": (_h_get_update_status, ACTION_READ),
     "SetAutoUpdate": (_h_set_auto_update, ACTION_MANAGE),
     "CheckForUpdatesNow": (_h_check_for_updates_now, ACTION_MANAGE),

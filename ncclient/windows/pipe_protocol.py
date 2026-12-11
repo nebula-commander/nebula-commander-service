@@ -41,6 +41,9 @@ CMD_GET_DNS_CONFIGURED = "get_dns_configured"
 CMD_GET_NEBULA_VERSION = "get_nebula_version"
 CMD_GET_LATEST_NEBULA_TAG = "get_latest_nebula_tag"
 CMD_GET_UPDATE_STATUS = "get_update_status"
+# {api_version, min_app_api_version, service_version}: apps check it before relying on
+# newer commands (service_api.get_api_version).
+CMD_GET_API_VERSION = "get_api_version"
 # Overlay IP + lighthouse reachability (ncclient/core/connectivity.py); takes a few seconds.
 CMD_GET_CONNECTIVITY = "get_connectivity"
 # Every enrolled network (0.8.0+: one service, several networks): id, name, server,

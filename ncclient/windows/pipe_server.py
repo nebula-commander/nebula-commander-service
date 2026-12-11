@@ -197,6 +197,7 @@ def _build_commands(hooks: ServiceHooks) -> "dict[str, tuple[Callable[[dict], An
 
     return {
         proto.CMD_GET_STATUS: (get_status, READ),
+        proto.CMD_GET_API_VERSION: (lambda _a: service_api.get_api_version(), READ),
         proto.CMD_GET_SETTINGS: (get_settings, READ),
         proto.CMD_IS_ENROLLED: (is_enrolled, READ),
         proto.CMD_GET_AVAILABLE_ROUTES: (lambda a: service_api.get_available_routes(out_dir, _net(a), _first(a)), READ),
