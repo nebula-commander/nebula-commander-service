@@ -1,13 +1,13 @@
 """
 Named-pipe control protocol between the Nebula Commander Windows service
 (server, see pipe_server.py) and its clients - the CLI's poll-now nudge
-(send_command() below, see client/ncclient.py) and the WinUI 3 app's
+(send_command() below, see ncclient/cli.py) and the WinUI 3 app's
 PipeClient.cs.
 
 This pipe is the app's ONLY way to read or change service state:
 %ProgramData%\\nebula-commander\\ is SYSTEM/Administrators-only (see
 installer/windows/Product.wxs), mirroring how the Linux desktop app goes
-through client/linux/dbus_server.py rather than touching files.
+through ncclient/linux/dbus_server.py rather than touching files.
 
 Single-shot request/response: connect, write one JSON message, read one JSON
 response, close.
@@ -41,7 +41,7 @@ CMD_GET_DNS_CONFIGURED = "get_dns_configured"
 CMD_GET_NEBULA_VERSION = "get_nebula_version"
 CMD_GET_LATEST_NEBULA_TAG = "get_latest_nebula_tag"
 CMD_GET_UPDATE_STATUS = "get_update_status"
-# Overlay IP + lighthouse reachability (client/connectivity.py); takes a few seconds.
+# Overlay IP + lighthouse reachability (ncclient/core/connectivity.py); takes a few seconds.
 CMD_GET_CONNECTIVITY = "get_connectivity"
 # Every enrolled network (0.8.0+: one service, several networks): id, name, server,
 # tun_dev, overlay_ip, status, exit_node. Per-network commands take an optional
@@ -61,7 +61,7 @@ CMD_UPDATE_NEBULA = "update_nebula"
 CMD_POLL_NOW = "poll_now"
 # Stop the current poll loop and start a fresh one, re-reading settings.json.
 CMD_RELOAD_SETTINGS = "reload_settings"
-# Automatic updates (client/updates.py, client/windows/updater.py).
+# Automatic updates (ncclient/core/updates.py, ncclient/windows/updater.py).
 CMD_SET_AUTO_UPDATE = "set_auto_update"
 CMD_UPDATE_CHECK_NOW = "update_check_now"
 # Check, then download and install an available update right away (with progress

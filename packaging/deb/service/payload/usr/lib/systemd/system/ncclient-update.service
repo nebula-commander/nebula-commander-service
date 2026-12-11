@@ -5,7 +5,7 @@ After=network-online.target
 Wants=network-online.target
 
 # Started by ncclient-update.timer (only enabled when an administrator turns on
-# automatic updates - see client/linux/auto_update.py), or by "Check now".
+# automatic updates - see ncclient/linux/auto_update.py), or by "Check now".
 # A unit of its own, so the package upgrade restarting ncclient.service can't kill it.
 [Service]
 Type=oneshot

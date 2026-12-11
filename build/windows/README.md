@@ -1,7 +1,7 @@
 # Nebula Commander for Windows: Service
 
 > **Looking for the GUI?** See
-> [client/windows-app/README.md](../windows-app/README.md) - the native
+> [nebula-commander-app-windows/README.md](../windows-app/README.md) - the native
 > WinUI 3 windowed app that talks to the service documented here. (The
 > older Python/Tkinter system-tray app that used to live in this directory
 > has been removed; the WinUI 3 app is the only GUI client now.)
@@ -16,7 +16,7 @@ All state lives under `%ProgramData%\nebula-commander\` (settings, the
 DPAPI-encrypted device token, a status file, the service-managed Nebula
 install, and Nebula's own `config.yaml`/`dns-client.json`/`nebula.log`), which
 is **SYSTEM/Administrators-only** (`harden.py` enforces this on every start).
-GUI clients (currently just `client/windows-app/`) never touch it - they use
+GUI clients (currently just `nebula-commander-app-windows/`) never touch it - they use
 the named-pipe API (`pipe_protocol.py` / `pipe_server.py`), the Windows
 counterpart of the Linux D-Bus service:
 
@@ -52,17 +52,17 @@ Nebula path.
 From the **nebula-commander** repo root (parent of `client/`):
 
 ```bash
-pip install -r client/windows/requirements.txt
+pip install -r build/windows/requirements.txt
 pip install -e client/
 ```
 
 Service (needs an elevated shell to install/start; pywin32 gives this for free):
 
 ```bash
-python -m client.windows.service install
-python -m client.windows.service start
+python -m ncclient.windows.service install
+python -m ncclient.windows.service start
 # or, to see log output directly instead of via the Event Log:
-python -m client.windows.service debug
+python -m ncclient.windows.service debug
 ```
 
 ## Settings

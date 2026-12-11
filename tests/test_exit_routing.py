@@ -1,5 +1,5 @@
 """
-Tests for client/exit_routing.py - full-tunnel routing on a node that uses an exit
+Tests for ncclient/core/exit_routing.py - full-tunnel routing on a node that uses an exit
 node, without routing Nebula's own UDP into its own tunnel (the loop that made exit
 nodes unusable whenever the gateway wasn't on the consumer's LAN).
 """

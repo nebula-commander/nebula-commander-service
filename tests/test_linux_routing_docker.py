@@ -1,5 +1,5 @@
 """
-Gateway automation on hosts running Docker (client/linux_routing.py): Docker's iptables
+Gateway automation on hosts running Docker (ncclient/linux/routing.py): Docker's iptables
 FORWARD policy drops whatever ncclient's own nftables table accepts, so ncclient mirrors
 its forward rules into DOCKER-USER - and says so when it can't switch IP forwarding on
 (read-only /proc/sys in a container).

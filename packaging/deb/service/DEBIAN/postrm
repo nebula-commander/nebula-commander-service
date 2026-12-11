@@ -2,13 +2,13 @@
 set -e
 
 if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
-    # Automatic updates (client/linux/auto_update.py): stop the timer and drop
+    # Automatic updates (ncclient/linux/auto_update.py): stop the timer and drop
     # its window, which ncclient wrote outside the package's own files.
     if [ -d /run/systemd/system ]; then
         systemctl disable --now ncclient-update.timer 2>/dev/null || true
     fi
     rm -rf /etc/systemd/system/ncclient-update.timer.d
-    # Split-horizon DNS (client/dns_apply.py). ncclient leaves its NetworkManager
+    # Split-horizon DNS (ncclient/core/dns_apply.py). ncclient leaves its NetworkManager
     # drop-ins in place while it runs: removing them at runtime would let
     # NetworkManager take over the tun device of every other ncclient instance.
     nm_changed=
@@ -33,7 +33,7 @@ if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
     if [ -n "$dnsmasq_changed" ] && [ -d /run/systemd/system ]; then
         systemctl try-restart dnsmasq 2>/dev/null || true
     fi
-    # Subnet router / exit gateway rules (client/linux_routing.py): one nftables
+    # Subnet router / exit gateway rules (ncclient/linux/routing.py): one nftables
     # table per tun device, plus DOCKER-USER rules tagged "ncclient[:<dev>]".
     if command -v nft >/dev/null 2>&1; then
         for t in $(nft list tables 2>/dev/null | awk '$2 == "inet" && $3 ~ /^ncclient_routing/ {print $3}'); do

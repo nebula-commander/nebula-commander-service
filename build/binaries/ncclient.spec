@@ -15,17 +15,20 @@ from PyInstaller.utils.hooks import collect_data_files
 
 block_cipher = None
 
-# Path to the ncclient.py file (parent directory)
-ncclient_path = '../ncclient.py'
+import os
+
+# SPECPATH is the directory holding this spec (build/binaries); the repo root is two up.
+REPO_ROOT = os.path.abspath(os.path.join(SPECPATH, '..', '..'))
+ncclient_path = os.path.join(SPECPATH, 'entry.py')
 
 a = Analysis(
     [ncclient_path],
-    pathex=[],
+    pathex=[REPO_ROOT],
     binaries=[],
     datas=[
         # Include LICENSE file in the bundle
-        ('../LICENSE', '.'),
-        ('../README.md', '.'),
+        (os.path.join(REPO_ROOT, 'LICENSE'), '.'),
+        (os.path.join(REPO_ROOT, 'README.md'), '.'),
     ],
     hiddenimports=[
         'requests',
@@ -34,8 +37,8 @@ a = Analysis(
         'certifi',
         'idna',
     ] + ([
-        # jeepney (client/linux/dbus_server.py's system D-Bus service) is a
-        # Linux-only dependency (see client/pyproject.toml's sys_platform
+        # jeepney (ncclient/linux/dbus_server.py's system D-Bus service) is a
+        # Linux-only dependency (see pyproject.toml's sys_platform
         # marker) - not installed in a Windows/macOS build venv at all, so
         # listing it unconditionally would fail PyInstaller's static
         # resolution on those platforms.

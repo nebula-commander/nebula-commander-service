@@ -19,11 +19,11 @@ This installs the `ncclient` command. Requires Python 3.10+.
 From source (e.g. repo clone):
 
 ```bash
-pip install -r client/requirements.txt
-# then run as: python -m client --server URL enroll --code XXX
+pip install -r requirements.txt
+# then run as: python -m ncclient --server URL enroll --code XXX
 ```
 
-Or install the package in development mode from the `client/` directory: `pip install -e .` to get the `ncclient` command.
+Or install the package in development mode from the repo root: `pip install -e .` to get the `ncclient` command.
 
 **Linux:** ncclient runs as root there, so install it where root owns it and `sudo` can find it (not a virtualenv in your home directory, whose code your user could change):
 
@@ -145,7 +145,7 @@ When NetworkManager is running, ncclient also marks every `nebula*` and `nc-*` i
 - Every ncclient on the host must be 0.8.0 or newer. Older versions remove the shared NetworkManager drop-ins on start and take the other instances' tunnels down.
 - The `/etc/resolv.conf` fallback has a single block, so only one instance can use it.
 
-If nothing works, ncclient reports why and what to install. For proper split-horizon, use a system with systemd-resolved or dnsmasq. Manual apply/remove scripts (for when ncclient itself isn't run with enough privilege to self-apply): `client/contrib/dns-apply-linux.sh` and `client/contrib/dns-apply-windows.ps1`. **Note:** the Linux fallback script only covers the systemd-resolved, dnsmasq, and resolv.conf backends (not NetworkManager) - on those setups, run `ncclient --accept-dns` directly instead.
+If nothing works, ncclient reports why and what to install. For proper split-horizon, use a system with systemd-resolved or dnsmasq. Manual apply/remove scripts (for when ncclient itself isn't run with enough privilege to self-apply): `contrib/dns-apply-linux.sh` and `contrib/dns-apply-windows.ps1`. **Note:** the Linux fallback script only covers the systemd-resolved, dnsmasq, and resolv.conf backends (not NetworkManager) - on those setups, run `ncclient --accept-dns` directly instead.
 
 ## Subnet router / exit node
 
@@ -259,15 +259,15 @@ ncclient works on Windows 11. Use Python 3.10+ and install with `pip install neb
 
 ### Windows GUI app
 
-**Nebula Commander** (`client/windows-app/`, WinUI 3) ships alongside the CLI,
+**Nebula Commander** (`nebula-commander-app-windows/`, WinUI 3) ships alongside the CLI,
 talking to the `NebulaCommanderService` Windows Service over the shared
 `%ProgramData%\nebula-commander\` state. A proper windowed app with side tabs
 (Status, Enrollment, Settings), minimizes to the tray on close instead of
 exiting. The Status page shows live server/service/interface/DNS state, lets
 you start/stop/restart the service, view `config.yaml`, and accept/reject
 subnet routes and exit nodes interactively. See
-**[client/windows-app/README.md](windows-app/README.md)**.
+**[nebula-commander-app-windows](https://github.com/nebula-commander/nebula-commander-app-windows)**.
 
 (The older Python/Tkinter system-tray-only app that used to ship alongside it
-has been removed - see **[client/windows/README.md](windows/README.md)** for
+has been removed - see **[build/windows/README.md](build/windows/README.md)** for
 the `NebulaCommanderService` it still talks to.)

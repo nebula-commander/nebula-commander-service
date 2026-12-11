@@ -5,18 +5,18 @@ FROM python:3.13-slim AS builder
 
 WORKDIR /app
 
-# Copy full client tree (build context is client/)
-COPY . /app/client/
+# Copy the whole repo (the build context is the repo root)
+COPY . /app/
 
 # Install build deps: binutils (for objdump) + PyInstaller and deps
 RUN apt-get update && apt-get install -y binutils && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir \
-        -r /app/client/binaries/requirements.txt \
-        -r /app/client/requirements.txt
+        -r /app/build/binaries/requirements.txt \
+        -r /app/requirements.txt
 
-# Build: run from binaries/ so ncclient.spec's paths resolve; PYTHONPATH so "client" package is found
+# Build: run from build/binaries/ so ncclient.spec's paths resolve; PYTHONPATH so the "ncclient" package is found
 ENV PYTHONPATH=/app
-RUN cd /app/client/binaries && python build.py
+RUN cd /app/build/binaries && python build.py
 
 # -----------------------------------------------------------------------------
 # Stage 2: Runtime image with ncclient binary, Nebula, and entrypoint
@@ -27,8 +27,8 @@ FROM debian:stable-slim
 ARG TARGETARCH
 
 # dnsmasq: lighthouse DNS fallback for servers that predate per-client views (CoreDNS).
-# nftables/iproute2/iptables: the gateway automation (client/linux_routing.py - NAT,
-# forwarding, Docker's DOCKER-USER chain) and exit-node routing (client/exit_routing.py)
+# nftables/iproute2/iptables: the gateway automation (ncclient/linux/routing.py - NAT,
+# forwarding, Docker's DOCKER-USER chain) and exit-node routing (ncclient/core/exit_routing.py)
 # run against the host's network stack (network_mode: host) and need these tools.
 RUN apt-get update && apt-get install -y \
     dnsmasq \
@@ -57,7 +57,7 @@ RUN case "${TARGETARCH:-amd64}" in \
     && rm -f /tmp/s6-noarch.tar.xz /tmp/s6-arch.tar.xz
 
 # Copy ncclient binary from builder
-COPY --from=builder /app/client/binaries/dist/ncclient /usr/local/bin/ncclient
+COPY --from=builder /app/build/binaries/dist/ncclient /usr/local/bin/ncclient
 RUN chmod +x /usr/local/bin/ncclient
 
 # Download the Nebula release for the platform being built from GitHub at build time
@@ -92,7 +92,7 @@ ENV NEBULA_OUTPUT_DIR="/etc/nebula"
 
 # s6-overlay services for ncclient and lighthouse DNS
 RUN mkdir -p /etc/s6-overlay/s6-rc.d/ncclient /etc/s6-overlay/s6-rc.d/dns /etc/s6-overlay/s6-rc.d/user/contents.d
-# Build context root is nebula-commander/client; the s6 scripts live under docker/s6.
+# The build context is the repo root; the s6 scripts live under docker/s6.
 COPY docker/s6/ncclient/run /etc/s6-overlay/s6-rc.d/ncclient/run
 COPY docker/s6/dns/run      /etc/s6-overlay/s6-rc.d/dns/run
 # sed: a Windows checkout (core.autocrlf) gives the scripts CRLF line endings.

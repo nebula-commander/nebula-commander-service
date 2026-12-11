@@ -179,7 +179,7 @@ in
     ];
 
     # Registers cfg.package's shipped D-Bus bus policy (system.d/*.conf) for
-    # client/linux/dbus_server.py's org.beardedtek.NebulaCommander1 service,
+    # ncclient/linux/dbus_server.py's org.beardedtek.NebulaCommander1 service,
     # which `ncclient run` (below) hosts. (Its polkit action declaration comes
     # from environment.systemPackages above, not from here.) No manual
     # `systemctl reload dbus` step needed the way the .deb path's postinst
@@ -189,7 +189,7 @@ in
     # Who may change the device's network: org.beardedtek.NebulaCommander1's
     # manage action (dbus_server.py - settings/enroll/routes) and systemd's
     # manage-units for start/stop/restart of exactly ncclient.service
-    # (client/linux/service_control.py). Active local members of adminGroups
+    # (ncclient/linux/service_control.py). Active local members of adminGroups
     # get YES, everyone else AUTH_ADMIN. Mirrors packaging/deb/service/payload/
     # usr/share/polkit-1/rules.d/org.nixrtr.nebulacommander.rules (which
     # hardcodes sudo/wheel) - keep the two in sync.

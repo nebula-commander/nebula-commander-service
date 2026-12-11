@@ -132,5 +132,5 @@ certs/
 *.log
 logs/
 
-# Release version stamped by client/stamp_version.py at build time
-client/_build_version.py
+# Release version stamped by tools/stamp_version.py at build time
+ncclient/core/_build_version.py

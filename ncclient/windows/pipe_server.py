@@ -1,6 +1,6 @@
 """
 Named-pipe API server hosted by the Windows service (service.py) - the
-Windows counterpart of client/linux/dbus_server.py. See pipe_protocol.py for
+Windows counterpart of ncclient/linux/dbus_server.py. See pipe_protocol.py for
 the wire format and command list.
 
 Authorization: every command is READ or MANAGE (the _COMMANDS table below,

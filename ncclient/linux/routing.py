@@ -40,7 +40,7 @@ LEGACY_TUN_DEV = "nebula1"
 EXIT_ROUTES = ("0.0.0.0/0", "::/0")
 # `ip rule pref 32739 iif <dev> lookup main` while <dev> forwards routes: traffic this
 # host forwards for a network it's a gateway for leaves by the normal uplink, not by this
-# host's own exit node (client/exit_routing.py, prefs 32740-32742). Without it a gateway
+# host's own exit node (ncclient/core/exit_routing.py, prefs 32740-32742). Without it a gateway
 # that also uses an exit node in another network sends the forwarded traffic into that
 # tunnel un-NATed and the far end drops it.
 GATEWAY_RULE_PREF = 32739

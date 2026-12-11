@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Stamp the release version into the client before it's frozen (see client/version.py).
+Stamp the release version into the client before it's frozen (see ncclient/core/version.py).
 
-  python client/stamp_version.py            # from $NC_VERSION, else a v* $GITHUB_REF_NAME
-  python client/stamp_version.py 0.7.0      # explicit
+  python tools/stamp_version.py            # from $NC_VERSION, else a v* $GITHUB_REF_NAME
+  python tools/stamp_version.py 0.7.0      # explicit
 
-Writes client/_build_version.py. Does nothing (and removes a stale stamp) when no
+Writes ncclient/core/_build_version.py. Does nothing (and removes a stale stamp) when no
 release version is available, so non-tag CI runs and local builds stay dev builds.
 
 For testing auto-update locally only (never in CI):
@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-TARGET = Path(__file__).resolve().parent / "_build_version.py"
+TARGET = Path(__file__).resolve().parent.parent / "ncclient" / "core" / "_build_version.py"
 
 
 def release_version(arg: "str | None") -> "str | None":

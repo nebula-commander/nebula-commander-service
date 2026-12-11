@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Coarse drift check between client/dns_apply.py (the real split-horizon DNS implementation)
+Coarse drift check between ncclient/core/dns_apply.py (the real split-horizon DNS implementation)
 and its two manual fallback scripts, contrib/dns-apply-linux.sh and
 contrib/dns-apply-windows.ps1 (for when ncclient lacks privilege to self-apply DNS).
 
@@ -16,8 +16,8 @@ import os
 import sys
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-CLIENT_DIR = os.path.dirname(SCRIPT_DIR)
-sys.path.insert(0, os.path.dirname(CLIENT_DIR))
+REPO_ROOT = os.path.dirname(SCRIPT_DIR)
+sys.path.insert(0, REPO_ROOT)
 
 from ncclient.core import dns_apply  # noqa: E402
 
@@ -44,7 +44,7 @@ def main() -> int:
             contents = f.read()
         if value not in contents:
             failures.append(
-                f"{name} = {value!r} (from client/dns_apply.py) not found in {os.path.basename(script_path)}"
+                f"{name} = {value!r} (from ncclient/core/dns_apply.py) not found in {os.path.basename(script_path)}"
             )
 
     if failures:

@@ -1,11 +1,11 @@
 """
 Pure business-logic core for enroll/settings/route-accept operations - no
-`sys.exit`/`print`, unlike client/ncclient.py's CLI-shaped `cmd_*` functions.
+`sys.exit`/`print`, unlike ncclient/cli.py's CLI-shaped `cmd_*` functions.
 
-Extracted so both the CLI (client/ncclient.py's `cmd_enroll`/`cmd_routes_*`,
+Extracted so both the CLI (ncclient/cli.py's `cmd_enroll`/`cmd_routes_*`,
 now thin wrappers that catch the exceptions here and print+exit(1), keeping
 today's exact CLI behavior) and the Linux D-Bus server
-(client/linux/dbus_server.py's method handlers, which translate these
+(ncclient/linux/dbus_server.py's method handlers, which translate these
 exceptions into D-Bus error replies instead) share one implementation
 rather than two independently-maintained copies.
 
@@ -18,11 +18,11 @@ file directly.
 
 `_lock` guards every settings.json/token read-modify-write sequence below.
 Harmless across separate CLI invocations (one lock per short-lived
-process); load-bearing once client/linux/dbus_server.py's handler thread
-and client/ncclient.py's poll-loop thread can both touch settings.json
+process); load-bearing once ncclient/linux/dbus_server.py's handler thread
+and ncclient/cli.py's poll-loop thread can both touch settings.json
 within the same long-running `ncclient run` process.
 
-Since 0.8.0 one ncclient can be enrolled in several networks (client/config.py).
+Since 0.8.0 one ncclient can be enrolled in several networks (ncclient/core/config.py).
 Every per-network function takes `network` - an enrollment id or name. None means
 the only enrollment; with several, `first_if_many` callers (the pre-0.8.0 D-Bus/pipe
 methods an older app still calls) get the first one and everyone else gets a
@@ -120,7 +120,7 @@ _default_seen = [0]
 # service used to execute whatever path settings.json named, which let any
 # caller who could write settings run arbitrary code as SYSTEM. The Windows
 # service now only ever runs its own verified install (see
-# client/windows/nebula_install.py), and Linux never read it from
+# ncclient/windows/nebula_install.py), and Linux never read it from
 # settings.json in the first place.
 _SETTABLE_KEYS = ("server", "interval", "accept_dns", "exit_allow_lan")
 _BOOL_KEYS = ("accept_dns", "exit_allow_lan")
@@ -201,7 +201,7 @@ def list_networks(output_dir: str) -> list[dict]:
             "status": {k: status.get(k) for k in ("state", "message", "updated_at")},
             "exit_node": (exit_node or {}).get("via") if (exit_node or {}).get("enrollment") == e["id"] else None,
             "accepted_subnet_routes": e.get("accepted_subnet_routes") or [],
-            # A server move this network is waiting out (client/server_move.py), else None.
+            # A server move this network is waiting out (ncclient/core/server_move.py), else None.
             "pending_move": _pending_move_view(e),
         })
     return out
@@ -237,7 +237,7 @@ def _overlay_ip(tun_dev: "str | None") -> "str | None":
 def remove_network(output_dir: str, network: str) -> str:
     """Forget an enrolled network: its settings entry, token, and the host's exit node if
     it was this network's. The running service stops that network's Nebula, removes its
-    DNS/routing and deletes its directory (client/supervisor.py); without a service the
+    DNS/routing and deletes its directory (ncclient/core/supervisor.py); without a service the
     directory is removed on the next start. Returns the removed id."""
     with _lock:
         settings = load_settings()
@@ -292,7 +292,7 @@ def enroll_network(server: str, code: str) -> dict:
         if data.get("hostname"):
             e["hostname"] = data["hostname"]
         if data.get("instance_key"):
-            # Pinned: only a move signed with this key is ever followed (client/server_move.py).
+            # Pinned: only a move signed with this key is ever followed (ncclient/core/server_move.py).
             from ncclient.core.server_move import host_of, registrable_domain
             e["instance_key"] = data["instance_key"]
             e["pinned_domain"] = registrable_domain(host_of(base))
@@ -327,7 +327,7 @@ def set_settings(partial: dict, network: "str | None" = None) -> None:
     into settings.json. Silently ignores any other key (route selection/node_id have
     their own dedicated functions below - never settable via a raw partial update).
     exit_allow_lan: while an exit node is in use, keep local-network traffic direct
-    (default) - see client/exit_routing.py."""
+    (default) - see ncclient/core/exit_routing.py."""
     updates = {k: v for k, v in partial.items() if k in _SETTABLE_KEYS}
     for k in _BOOL_KEYS:
         if k in updates and not isinstance(updates[k], bool):
@@ -465,7 +465,7 @@ def _update_enrollment(settings: dict, enrollment_id: str, **fields) -> None:
 
 def update_enrollment(enrollment_id: str, **fields) -> None:
     """Set fields on one enrollment; a None value removes the field. Used by the poll
-    loop for server-move state (client/server_move.py)."""
+    loop for server-move state (ncclient/core/server_move.py)."""
     with _lock:
         settings = load_settings()
         for e in enrollments(settings):
@@ -567,7 +567,7 @@ def reject_exit_node(output_dir: str, network: "str | None" = None, first_if_man
         save_settings(settings)
 
 
-# --- automatic updates (client/updates.py) -------------------------------------------
+# --- automatic updates (ncclient/core/updates.py) -------------------------------------------
 # Deliberately not in _SETTABLE_KEYS: like routes, auto_update has its own functions,
 # which validate the window and (on deb/rpm installs) arm the systemd timer.
 

@@ -3,7 +3,7 @@
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
 <!--
-  Declares client/linux/dbus_server.py's two D-Bus actions.
+  Declares ncclient/linux/dbus_server.py's two D-Bus actions.
 
   .read (status, offered routes, key-redacted config) defaults to
   allow_active=yes: any user with an active local session can look.

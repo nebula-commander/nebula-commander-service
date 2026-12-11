@@ -9,7 +9,7 @@ file is only ever written by the fallback, so when it exists it is the current
 token and is read in preference to the keyring.
 
 On Windows, when NEBULA_COMMANDER_CONFIG_DIR is set (see
-client/windows/shared_paths.py::enable_shared_mode, used by the Windows service
+ncclient/windows/shared_paths.py::enable_shared_mode, used by the Windows service
 to share machine-wide state), the token is instead stored DPAPI-encrypted
 in machine scope at <that dir>/token.bin - readable by any process on the machine
 (not tied to one user's login session, unlike the keyring/Credential Manager
@@ -18,7 +18,7 @@ client both read/write the same enrolled token. This takes priority over both
 NEBULA_DEVICE_TOKEN_FILE and keyring when active.
 
 ncclient 0.8.0+ keeps one token per enrolled network: pass the enrollment id
-(client/config.py). With an id the token lives next to where the id-less one would:
+(ncclient/core/config.py). With an id the token lives next to where the id-less one would:
 <dir of NEBULA_DEVICE_TOKEN_FILE>/tokens/<id>, <config dir>/tokens/<id>.bin (DPAPI),
 ~/.nebula/tokens/<id> (fallback file) or keyring key device_token:<id>. Without an id
 these functions use the pre-0.8.0 single token, which the settings migration moves.

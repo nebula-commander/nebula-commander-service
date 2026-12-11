@@ -11,7 +11,7 @@ exit_allow_lan, auto-update, exit_node) plus an "enrollments" list:
 
 Each enrollment's state (config.yaml, dns-client.json, ...) lives in
 <output_dir>/networks/<id>/ (enrollment_dir) and its token is stored under the same
-id (client/token_store.py). Only one network on a host can use an exit node at a
+id (ncclient/core/token_store.py). Only one network on a host can use an exit node at a
 time: exit_node is {"enrollment": id, "via": ip}.
 
 Settings written by ncclient before 0.8.0 (server/node_id/accepted_* at the top
@@ -45,7 +45,7 @@ def has_unconverted_enrollment(settings: dict) -> bool:
 def config_dir() -> str:
     """Base directory for settings and other config (e.g. nebula downloads).
     NEBULA_COMMANDER_CONFIG_DIR overrides this when set - used by the Windows
-    service (see client/windows/shared_paths.py) to share a machine-wide
+    service (see ncclient/windows/shared_paths.py) to share a machine-wide
     %ProgramData% location instead of the per-user default below."""
     override = os.environ.get("NEBULA_COMMANDER_CONFIG_DIR", "").strip()
     if override:
@@ -75,7 +75,7 @@ def load_settings() -> dict:
 
 def save_settings(settings: dict) -> None:
     """Write settings to disk atomically (temp file + os.replace), matching
-    client/status_store.py's pattern - needed since client/service_api.py's
+    ncclient/core/status_store.py's pattern - needed since ncclient/core/service_api.py's
     D-Bus handler thread and the poll loop thread can both read/write this
     file within the same process, not just across separate CLI invocations."""
     path = settings_path()

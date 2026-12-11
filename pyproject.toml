@@ -30,9 +30,9 @@ dependencies = [
   "requests>=2.28",
   "keyring",
   "PyYAML>=6.0",
-  # Ed25519 verification of the signed auto-update manifest (client/updates.py).
+  # Ed25519 verification of the signed auto-update manifest (ncclient/core/updates.py).
   "cryptography>=42",
-  # Pure-Python D-Bus client for client/linux/notify.py's desktop
+  # Pure-Python D-Bus client for ncclient/linux/notify.py's desktop
   # notifications - freezes cleanly with PyInstaller, unlike PyGObject/
   # dbus-python. Falls back to `notify-send` if unavailable.
   "jeepney>=0.8; sys_platform == 'linux'",
@@ -45,9 +45,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/nebula-commander/nebula-commander"
-Documentation = "https://github.com/nebula-commander/nebula-commander/blob/main/client/README.md"
-Repository = "https://github.com/nebula-commander/nebula-commander"
+Homepage = "https://github.com/nebula-commander/nebula-commander-service"
+Documentation = "https://github.com/nebula-commander/nebula-commander-service/blob/main/README.md"
+Repository = "https://github.com/nebula-commander/nebula-commander-service"
 
 [project.scripts]
 ncclient = "ncclient.cli:main"

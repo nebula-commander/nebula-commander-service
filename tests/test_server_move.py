@@ -1,5 +1,5 @@
 """
-Following a server move (client/server_move.py): what makes a device switch, wait, or
+Following a server move (ncclient/core/server_move.py): what makes a device switch, wait, or
 stay put, and that the poll loop keeps Nebula up on a moved server's 410.
 """
 import base64

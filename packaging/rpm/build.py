@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-Build .rpm packages for nebula-commander: the same three-way split as
-packaging/deb/build.py (nebula-commander-client / -service / -desktop),
-built from the exact same source of truth - the shared, distro-agnostic
-freedesktop.org payload files under packaging/deb/{service,desktop}/payload/
-(systemd unit, D-Bus bus policy, polkit action/rule, tmpfiles.d, .desktop
-entry) live at identical paths on both Debian/Ubuntu and Fedora/RHEL/
+Build the service-side .rpm packages for nebula-commander: the same split as
+packaging/deb/build.py (nebula-commander-client / -service; the desktop app's
+package is built from the nebula-commander-app-linux repo), built from the
+exact same source of truth - the shared, distro-agnostic freedesktop.org
+payload files under packaging/deb/service/payload/ (systemd unit, D-Bus bus
+policy, polkit action/rule, tmpfiles.d) live at identical paths on both Debian/Ubuntu and Fedora/RHEL/
 openSUSE, so there's nothing .deb-specific about them worth duplicating
 here - only packaging/deb/*/DEBIAN/* (control files, dpkg scriptlets) is
 Debian-specific and has an RPM-native equivalent instead (this directory's
 own .spec files' %description/Requires, and post.sh/postun.sh scriptlets).
 
 Each package is staged as a plain filesystem tree (no DEBIAN/-equivalent
-metadata mixed in - see stage_client/stage_service/stage_desktop below),
+metadata mixed in - see stage_client/stage_service below),
 then rpmbuild packages that tree directly via `cp -a` in the spec's
 %install section plus a generated `%files -f <filelist>` - no %prep/%build
 stage, matching packaging/deb/build.py's own "stage a directory, then
@@ -26,7 +26,7 @@ with `rpm` installed via apt).
 
 Usage:
     python3 build.py --version 0.6.2
-    python3 build.py --version 0.6.2 --only desktop service
+    python3 build.py --version 0.6.2 --only service
 """
 from __future__ import annotations
 
@@ -44,20 +44,6 @@ DEB_DIR = REPO_ROOT / "packaging" / "deb"
 DIST_DIR = HERE / "dist"
 
 _RPM_ARCH_MAP = {"x86_64": "x86_64", "aarch64": "aarch64", "amd64": "x86_64", "arm64": "aarch64"}
-
-# Keep in sync with packaging/deb/build.py's own copies of these two lists -
-# see that file's comment for why only __init__.py is needed from client/
-# itself and exactly these six files from client/linux/.
-_CLIENT_SOURCE_FILES = ["__init__.py"]
-_LINUX_SOURCE_FILES = [
-    "__init__.py",
-    "desktop.py",
-    "notify.py",
-    "service_control.py",
-    "autostart.py",
-    "dbus_client.py",
-]
-
 
 def rpm_arch(machine: str | None) -> str:
     machine = (machine or platform.machine()).lower()
@@ -195,33 +181,6 @@ def stage_service(work_dir: Path) -> Path:
     return stage
 
 
-def stage_desktop(work_dir: Path) -> Path:
-    stage = work_dir / "nebula-commander-desktop"
-    copy_tree(DEB_DIR / "desktop" / "payload", stage)
-
-    app_client_dir = stage / "usr" / "share" / "nebula-commander-desktop" / "client"
-    app_client_dir.mkdir(parents=True, exist_ok=True)
-    for name in _CLIENT_SOURCE_FILES:
-        shutil.copy2(REPO_ROOT / "client" / name, app_client_dir / name)
-        (app_client_dir / name).chmod(0o644)
-    linux_dir = app_client_dir / "linux"
-    linux_dir.mkdir(parents=True, exist_ok=True)
-    for name in _LINUX_SOURCE_FILES:
-        shutil.copy2(REPO_ROOT / "client" / "linux" / name, linux_dir / name)
-        (linux_dir / name).chmod(0o644)
-
-    (stage / "usr" / "bin" / "nebula-commander-desktop").chmod(0o755)
-    (stage / "usr" / "share" / "applications" / "org.beardedtek.NebulaCommander.desktop").chmod(0o644)
-
-    icon_dst = (
-        stage / "usr" / "share" / "icons" / "hicolor" / "scalable" / "apps" / "org.beardedtek.NebulaCommander.svg"
-    )
-    icon_dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(REPO_ROOT / "frontend" / "public" / "logo.svg", icon_dst)
-    icon_dst.chmod(0o644)
-    return stage
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build nebula-commander .rpm packages")
     ap.add_argument("--version", help="Package version (default: git describe)")
@@ -229,13 +188,13 @@ def main() -> int:
     ap.add_argument(
         "--ncclient-binary",
         default=None,
-        help="Path to a pre-built frozen ncclient binary (default: client/binaries/dist/ncclient, built if missing)",
+        help="Path to a pre-built frozen ncclient binary (default: build/binaries/dist/ncclient, built if missing)",
     )
     ap.add_argument(
         "--only",
         nargs="*",
-        choices=["client", "service", "desktop"],
-        help="Build only these packages (default: all three)",
+        choices=["client", "service"],
+        help="Build only these packages (default: both)",
     )
     args = ap.parse_args()
 
@@ -250,7 +209,7 @@ def main() -> int:
 
     version = get_version(args.version)
     arch = rpm_arch(args.arch)
-    only = set(args.only) if args.only else {"client", "service", "desktop"}
+    only = set(args.only) if args.only else {"client", "service"}
 
     print(f"Building nebula-commander .rpm packages: version={version} arch={arch} packages={sorted(only)}")
 
@@ -258,12 +217,12 @@ def main() -> int:
         work_dir = Path(tmp)
 
         if "client" in only:
-            default_binary = REPO_ROOT / "client" / "binaries" / "dist" / "ncclient"
+            default_binary = REPO_ROOT / "build" / "binaries" / "dist" / "ncclient"
             ncclient_binary = Path(args.ncclient_binary) if args.ncclient_binary else default_binary
             if not ncclient_binary.is_file():
                 print(f"{ncclient_binary} not found - building it first...")
                 subprocess.run(  # nosec B603
-                    [sys.executable, "build.py"], cwd=REPO_ROOT / "client" / "binaries", check=True
+                    [sys.executable, "build.py"], cwd=REPO_ROOT / "build" / "binaries", check=True
                 )
             if not ncclient_binary.is_file():
                 print(f"ncclient binary still not found at {ncclient_binary} after build", file=sys.stderr)
@@ -289,19 +248,6 @@ def main() -> int:
                 version,
                 post_script=HERE / "service" / "post.sh",
                 postun_script=HERE / "service" / "postun.sh",
-            )
-
-        if "desktop" in only:
-            stage = stage_desktop(work_dir)
-            filelist = work_dir / "desktop.filelist"
-            write_filelist(stage, filelist, owned_dirs=("/usr/share/nebula-commander-desktop",))
-            build_rpm(
-                HERE / "desktop.spec",
-                stage,
-                filelist,
-                version,
-                post_script=HERE / "desktop" / "post.sh",
-                postun_script=HERE / "desktop" / "postun.sh",
             )
 
     return 0

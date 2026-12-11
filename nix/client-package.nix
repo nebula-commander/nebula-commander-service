@@ -6,19 +6,18 @@
 # Which commit this was built from and that commit's time (Unix seconds), from the
 # flake (self.rev / self.lastModified, see flake.nix). A Nix build has no release tag
 # to stamp a version from, so the client's NixOS update check compares these against
-# the signed update manifest instead (client/updates.py). null = unknown.
+# the signed update manifest instead (ncclient/core/updates.py). null = unknown.
 , sourceRev ? null
 , sourceDate ? null
 }:
 
 pkgs.python313.pkgs.buildPythonApplication {
   pname = "nebula-commander-client";
-  version = "0.1.8"; # matches client/pyproject.toml's setuptools_scm fallback_version
+  version = "0.1.8"; # matches pyproject.toml's setuptools_scm fallback_version
   pyproject = true;
 
-  # pyproject.toml lives in client/ and maps package-dir "client" -> "." (the client/
-  # directory itself is the "client" package), so build from client/, not the repo root.
-  src = repoSrc + "/client";
+  # pyproject.toml is at the repo root; the Python package is ncclient/.
+  src = repoSrc;
 
   build-system = with pkgs.python313.pkgs; [
     setuptools
@@ -30,13 +29,13 @@ pkgs.python313.pkgs.buildPythonApplication {
     requests
     keyring
     pyyaml
-    cryptography # client/updates.py: verifies the signed update manifest
-    # client/linux/dbus_server.py's system D-Bus service (see
-    # client/pyproject.toml's own sys_platform=='linux' marker for the
+    cryptography # ncclient/core/updates.py: verifies the signed update manifest
+    # ncclient/linux/dbus_server.py's system D-Bus service (see
+    # pyproject.toml's own sys_platform=='linux' marker for the
     # same dependency on PyPI) - nixpkgs deps aren't auto-derived from
     # pyproject.toml here, so this needs listing by hand too. This is what
     # gives this package its D-Bus-server capability, since it wraps the
-    # same client/ncclient.py entry point the .deb binary does.
+    # same ncclient/cli.py entry point the .deb binary does.
     jeepney
   ];
 
@@ -45,20 +44,20 @@ pkgs.python313.pkgs.buildPythonApplication {
   # SETUPTOOLS_SCM_PRETEND_VERSION avoids relying on that fallback path entirely.
   SETUPTOOLS_SCM_PRETEND_VERSION = "0.1.8";
 
-  # No test suite is wired up for `client/` (nothing under pytest discovery here); skip
+  # The tests are not run in the Nix build (they need the Linux-only extras installed); skip
   # rather than have buildPythonApplication's default checkPhase fail on collection.
   doCheck = false;
 
-  # See client/version.py - the same file CI's client/stamp_version.py writes for
+  # See ncclient/core/version.py - the same file CI's tools/stamp_version.py writes for
   # release builds, minus VERSION (left as the dev fallback).
   postPatch = pkgs.lib.optionalString (sourceRev != null || sourceDate != null) ''
-    cat > _build_version.py <<'PYEOF'
+    cat > ncclient/core/_build_version.py <<'PYEOF'
     GIT_COMMIT = ${if sourceRev != null then "\"${sourceRev}\"" else "None"}
     SOURCE_DATE = ${if sourceDate != null then toString sourceDate else "None"}
     PYEOF
   '';
 
-  # D-Bus bus policy + polkit action declaration for client/linux/
+  # D-Bus bus policy + polkit action declaration for ncclient/linux/
   # dbus_server.py's org.beardedtek.NebulaCommander1 service, which this
   # package's ncclient binary hosts when run as the systemd service (see
   # nix/client-module.nix). Picked up automatically by NixOS's dbus module
@@ -75,7 +74,7 @@ pkgs.python313.pkgs.buildPythonApplication {
 
   meta = {
     description = "Nebula Commander device client (ncclient)";
-    homepage = "https://github.com/nebula-commander/nebula-commander";
+    homepage = "https://github.com/nebula-commander/nebula-commander-service";
     license = pkgs.lib.licenses.gpl3Plus;
     mainProgram = "ncclient";
   };

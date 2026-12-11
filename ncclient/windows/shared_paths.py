@@ -2,7 +2,7 @@
 Windows service-mode paths and activation.
 
 Everything the Nebula Commander Windows service (service.py) and its GUI
-client (client/windows-app/) need to share lives under
+client (nebula-commander-app-windows/) need to share lives under
 %ProgramData%\\nebula-commander\\ instead of today's per-user
 %APPDATA%/%USERPROFILE% locations, so a LocalSystem service and an unelevated
 GUI process can both read/write it. The installer creates this folder at
@@ -11,14 +11,14 @@ rights (see installer/windows/Product.wxs).
 
 Call enable_shared_mode() once, early, before touching anything from
 ncclient.core.config/ncclient.core.token_store/ncclient.cli: it sets the
-NEBULA_COMMANDER_CONFIG_DIR environment variable, which client/config.py's
-config_dir() and client/token_store.py's Windows token storage both check and
+NEBULA_COMMANDER_CONFIG_DIR environment variable, which ncclient/core/config.py's
+config_dir() and ncclient/core/token_store.py's Windows token storage both check and
 redirect to when present. This means run_poll_loop(), cmd_enroll(), and every
 other existing function that goes through config_dir()/token_store need no
 changes themselves - they transparently start reading/writing the shared,
 machine-wide location once this has been called.
 
-client/config.py and client/token_store.py stay untouched in their default
+ncclient/core/config.py and ncclient/core/token_store.py stay untouched in their default
 (no env var set) behavior - the plain cross-platform CLI and Linux/macOS are
 unaffected by any of this.
 """

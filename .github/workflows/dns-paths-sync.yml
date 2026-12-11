@@ -3,17 +3,17 @@ name: DNS paths sync check
 on:
   push:
     paths:
-      - 'client/dns_apply.py'
-      - 'client/contrib/dns-apply-linux.sh'
-      - 'client/contrib/dns-apply-windows.ps1'
-      - 'client/contrib/check_dns_paths_sync.py'
+      - 'ncclient/core/dns_apply.py'
+      - 'contrib/dns-apply-linux.sh'
+      - 'contrib/dns-apply-windows.ps1'
+      - 'contrib/check_dns_paths_sync.py'
       - '.github/workflows/dns-paths-sync.yml'
   pull_request:
     paths:
-      - 'client/dns_apply.py'
-      - 'client/contrib/dns-apply-linux.sh'
-      - 'client/contrib/dns-apply-windows.ps1'
-      - 'client/contrib/check_dns_paths_sync.py'
+      - 'ncclient/core/dns_apply.py'
+      - 'contrib/dns-apply-linux.sh'
+      - 'contrib/dns-apply-windows.ps1'
+      - 'contrib/check_dns_paths_sync.py'
       - '.github/workflows/dns-paths-sync.yml'
   workflow_dispatch:
 
@@ -34,4 +34,4 @@ jobs:
           python-version: '3.13'
 
       - name: Run drift check
-        run: python client/contrib/check_dns_paths_sync.py
+        run: python contrib/check_dns_paths_sync.py

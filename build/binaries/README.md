@@ -13,7 +13,7 @@ pip install pyinstaller
 ### Quick Build (Current Platform)
 
 ```bash
-# From the client/binaries directory
+# From the build/binaries directory
 python build.py
 ```
 

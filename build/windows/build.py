@@ -5,7 +5,7 @@ Nebula - it downloads, SHA256-verifies and installs the official release itself
 into its SYSTEM/Administrators-only %ProgramData% folder at runtime (see
 nebula_install.py), and only ever runs that copy.
 
-Usage (from client/windows/):
+Usage (from build/windows/):
   python build.py
 """
 import os

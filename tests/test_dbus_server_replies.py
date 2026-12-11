@@ -1,5 +1,5 @@
 """
-D-Bus server replies (client/linux/dbus_server.py) must match their signatures: Enroll
+D-Bus server replies (ncclient/linux/dbus_server.py) must match their signatures: Enroll
 returned the backend's int node id for an "s" reply, jeepney refused to build it, no
 reply was sent, and the desktop app showed "Enroll failed:" after a 35 s timeout although
 the device had enrolled (found on a Debian 13 VM).

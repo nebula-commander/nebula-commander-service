@@ -1,5 +1,5 @@
 """
-Public keys trusted to sign the auto-update manifest (client/updates.py).
+Public keys trusted to sign the auto-update manifest (ncclient/core/updates.py).
 
 Base64 of raw 32-byte Ed25519 public keys. The matching private key is the
 UPDATE_SIGNING_KEY secret that .github/workflows/publish-package-repo.yml signs

@@ -1,4 +1,4 @@
-"""client/updates.py: manifest trust, version compare, the window, NixOS notify."""
+"""ncclient/core/updates.py: manifest trust, version compare, the window, NixOS notify."""
 import base64
 import datetime as dt
 import json

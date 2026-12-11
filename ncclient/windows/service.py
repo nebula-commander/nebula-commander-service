@@ -4,7 +4,7 @@ Nebula Commander Windows Service.
 Runs ncclient.cli.run_poll_loop() as LocalSystem, so launching Nebula and
 applying split-horizon DNS have full privilege without any UAC prompt. Owns
 all state under %ProgramData%\\nebula-commander\\ (SYSTEM/Administrators-only)
-and hosts the named-pipe API (pipe_server.py) that the GUI (client/windows-app/)
+and hosts the named-pipe API (pipe_server.py) that the GUI (nebula-commander-app-windows/)
 uses for every read and change - changes require an elevated administrator.
 Runs only its own checksum-verified Nebula install (nebula_install.py).
 
@@ -22,7 +22,7 @@ import threading
 
 def _ensure_path() -> None:
     here = os.path.dirname(os.path.abspath(__file__))
-    # client/windows -> client -> repo root
+    # ncclient/windows -> ncclient -> repo root
     root = os.path.dirname(os.path.dirname(here))
     if root not in sys.path:
         sys.path.insert(0, root)
@@ -97,7 +97,7 @@ class NebulaCommanderService(win32serviceutil.ServiceFramework, ServiceHooks):
 
     def _start_poll(self) -> None:
         """(Re)start polling from current settings.json: one loop per enrolled network
-        (client/supervisor.py, which also picks up networks enrolled or removed later).
+        (ncclient/core/supervisor.py, which also picks up networks enrolled or removed later).
         Safe to call again while a previous run is still winding down - every loop
         exits promptly once stop_event is set."""
         settings = load_settings()

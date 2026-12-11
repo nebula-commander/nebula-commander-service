@@ -1,5 +1,5 @@
 """
-Automatic updates for the Windows install (install kind "windows", client/updates.py).
+Automatic updates for the Windows install (install kind "windows", ncclient/core/updates.py).
 
 A thread in the service (service.py) sleeps until a random moment in the configured
 window, checks the signed manifest and, if there's a newer release and automatic

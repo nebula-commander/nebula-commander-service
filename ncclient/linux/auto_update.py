@@ -1,5 +1,5 @@
 """
-Auto-update for deb/rpm installs (install kind "package", see client/updates.py).
+Auto-update for deb/rpm installs (install kind "package", see ncclient/core/updates.py).
 
 The upgrade itself is done by ncclient-update.service (a oneshot running
 /usr/lib/nebula-commander/ncclient-update.sh), started by ncclient-update.timer

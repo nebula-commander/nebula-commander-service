@@ -1,6 +1,6 @@
 """
 One ncclient process, several networks: runs one ncclient.cli.run_poll_loop thread
-per enrollment (client/config.py) and keeps that set in step with settings.json -
+per enrollment (ncclient/core/config.py) and keeps that set in step with settings.json -
 a network enrolled through the app, CLI, D-Bus or the Windows pipe starts within a
 couple of seconds, a removed one is stopped (its Nebula, DNS and routing are undone by
 the loop itself on the way out) and its directory deleted, and a network whose server

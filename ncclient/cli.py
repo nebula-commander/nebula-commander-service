@@ -269,7 +269,7 @@ def filter_accepted_routes(
     server-side).
 
     On Linux an accepted exit route is written with `install: false`: Nebula
-    then keeps it internally only, and client/exit_routing.py installs the
+    then keeps it internally only, and ncclient/core/exit_routing.py installs the
     full-tunnel default itself, policy-routed around Nebula's own UDP - the
     plain installed route would send that UDP into the tunnel too.
 
@@ -315,7 +315,7 @@ def filter_accepted_routes(
     return yaml.dump(parsed, default_flow_style=False, sort_keys=False, allow_unicode=True).encode("utf-8")
 
 
-# Moved to client/service_api.py (pure, no I/O) so it can be shared between
+# Moved to ncclient/core/service_api.py (pure, no I/O) so it can be shared between
 # this CLI and the D-Bus server without a circular import; re-exported here
 # since this module's own callers (cmd_routes_accept below) and historical
 # external importers still expect `ncclient.cli.validate_new_subnet_route`.
@@ -953,7 +953,7 @@ def run_poll_loop(
 ) -> None:
     """
     Poll for config/certs and optionally run Nebula. Exits when stop_event is set.
-    enrollment_id: which enrolled network this loop runs (client/config.py) - its token
+    enrollment_id: which enrolled network this loop runs (ncclient/core/config.py) - its token
     and settings view; output_dir is then that network's own directory. None: the
     pre-0.8.0 single-network settings and token.
     manage_host: whether this loop also does host-wide clean-up at start (Windows: stop
@@ -1005,7 +1005,7 @@ def run_poll_loop(
         straight away and the poll loop retries it with no delay forever.
 
         Only reached when status_callback is set - i.e. running as a
-        long-lived service that also hosts client/linux/dbus_server.py's
+        long-lived service that also hosts ncclient/linux/dbus_server.py's
         D-Bus API. Without this, a missing/invalid token used to make this
         whole function - and the process hosting it - exit, which for a
         plain foreground `ncclient run` is fine (still preserved below,
@@ -1057,7 +1057,7 @@ def run_poll_loop(
     last_routes_tun_dev: str | None = None  # the tun device last_advertised_routes was applied to (its nft rules match it by name)
     last_route_selection_fingerprint = None  # locally accepted subnet routes/exit node - see _route_selection_fingerprint
     details_known = False  # this network's name is in settings (see _fill_enrollment_details)
-    # Following a server move (client/server_move.py); per enrolled network only.
+    # Following a server move (ncclient/core/server_move.py); per enrolled network only.
     from ncclient.core.server_move import MOVE_HEADER, MoveTracker
     mover = MoveTracker(enrollment_id, dns_debug_log) if enrollment_id else None
     last_move_notice: str | None = None
@@ -1140,7 +1140,7 @@ def run_poll_loop(
 
     def _ensure_exit() -> None:
         """Make the host's exit-node routing match config.yaml on disk (see
-        client/exit_routing.py). Cheap when nothing changed, so it runs on every poll:
+        ncclient/core/exit_routing.py). Cheap when nothing changed, so it runs on every poll:
         Nebula may have recreated its device, a laptop may have changed networks."""
         nonlocal exit_routing_failed, nebula_proc
         try:
@@ -1579,13 +1579,13 @@ def cmd_run(
         the process just exiting or continuing with zero trace anywhere.
 
         Also writes status.json into output_dir on every status change - the
-        Linux desktop app (client/linux/desktop.py, via the D-Bus service
+        Linux desktop app (ncclient/linux/desktop.py, via the D-Bus service
         started below) and any other reader of ncclient.core.service_api.get_status()
-        depend on this file existing. client/windows/service.py wires its own
+        depend on this file existing. ncclient/windows/service.py wires its own
         status_callback straight to ncclient.windows.shared_paths.save_status()
         instead of going through cmd_run at all, which is why this was never
         needed here until Linux got a GUI that reads it too - status.json's
-        format is platform-generic (client/status_store.py), so writing it
+        format is platform-generic (ncclient/core/status_store.py), so writing it
         directly here with output_dir (already the correct shared location,
         e.g. /var/lib/ncclient for the packaged systemd service) needs no
         per-platform wrapper."""
@@ -1620,7 +1620,7 @@ def cmd_run(
             print(f"[warn] Auto-update timer check failed: {e}", file=sys.stderr, flush=True)
 
     try:
-        # One poll loop per enrolled network (client/supervisor.py); `server` is only the
+        # One poll loop per enrolled network (ncclient/core/supervisor.py); `server` is only the
         # fallback for a network enrolled before servers were stored per network.
         from ncclient.core.supervisor import Supervisor
 

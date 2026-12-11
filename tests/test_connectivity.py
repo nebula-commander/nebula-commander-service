@@ -1,4 +1,4 @@
-"""client/connectivity.py and its pipe command (get_connectivity)."""
+"""ncclient/core/connectivity.py and its pipe command (get_connectivity)."""
 import subprocess
 import sys
 

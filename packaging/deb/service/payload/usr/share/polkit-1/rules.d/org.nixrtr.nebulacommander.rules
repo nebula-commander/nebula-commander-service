@@ -2,12 +2,12 @@
 // local users in an administrator group ("sudo" on Debian/Ubuntu, "wheel"
 // on Fedora/openSUSE/Arch). Covers:
 //
-//   - org.beardedtek.NebulaCommander1.manage - client/linux/dbus_server.py's
+//   - org.beardedtek.NebulaCommander1.manage - ncclient/linux/dbus_server.py's
 //     SetSettings / Enroll / AcceptRoute / RejectRoute / AcceptExitNode /
 //     RejectExitNode (the desktop app's changes);
 //   - org.freedesktop.systemd1.manage-units for start/stop/restart of exactly
 //     ncclient.service (the desktop app's Start/Stop/Restart buttons,
-//     client/linux/service_control.py).
+//     ncclient/linux/service_control.py).
 //
 // Everyone else gets AUTH_ADMIN (an administrator's password, where a polkit
 // agent can ask for it). Earlier versions returned YES for ANY active local

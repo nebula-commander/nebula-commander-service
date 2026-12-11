@@ -1,6 +1,6 @@
 """
 System D-Bus service (`org.beardedtek.NebulaCommander1`) hosted inside
-the `ncclient run` process (client/ncclient.py's `cmd_run` starts this as a
+the `ncclient run` process (ncclient/cli.py's `cmd_run` starts this as a
 daemon thread via `start()` below), replacing the old design where the
 unprivileged Linux desktop app read/wrote files directly in a shared,
 group-writable `/var/lib/ncclient/` directory. Every call is authorized
@@ -17,12 +17,12 @@ never prompts for (CheckAuthorization is called non-interactively), so a
 non-admin's manage call is simply refused with NotAuthorized.
 
 Uses jeepney (pure-Python, no GObject/GLib dependency - the same choice
-already proven in client/linux/notify.py and confirmed here to freeze
+already proven in ncclient/linux/notify.py and confirmed here to freeze
 cleanly via PyInstaller) rather than pydbus/dasbus, which would pull
 PyGObject into this frozen CLI/service binary
-(client/binaries/ncclient.spec) - exactly the dependency this project has
+(build/binaries/ncclient.spec) - exactly the dependency this project has
 deliberately kept out of anything PyInstaller needs to freeze (see
-client/linux/desktop.py's own module docstring for the fuller version of
+ncclient/linux/desktop.py's own module docstring for the fuller version of
 this reasoning). The exact jeepney call shapes below (RequestName's flags/
 reply, receive()'s TimeoutError, header field access via HeaderFields,
 polkit's CheckAuthorization signature/subject shape) were verified against
@@ -30,7 +30,7 @@ a real jeepney 0.9.0 install and a real system bus + polkitd in a
 throwaway Docker spike before writing this, not assumed from documentation.
 
 Start/Stop/Restart of the systemd unit itself is deliberately NOT part of
-this service - see client/linux/service_control.py, which talks to
+this service - see ncclient/linux/service_control.py, which talks to
 systemd's own `org.freedesktop.systemd1` service directly instead, since
 this service structurally can't answer "start" while it isn't running.
 

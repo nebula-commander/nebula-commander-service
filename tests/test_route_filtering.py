@@ -2,7 +2,7 @@
 Tests for the client-side subnet-router/exit-node accept/reject mechanism -
 the local device-consent gate on top of the server's per-route "consumers"
 authorization (see backend/tests/test_config_generator.py for that half).
-See docs/unsafe-routes.md and client/ncclient.py's extract_available_routes/
+See docs/unsafe-routes.md and ncclient/cli.py's extract_available_routes/
 filter_accepted_routes/validate_new_subnet_route/_route_selection_fingerprint.
 """
 import yaml
@@ -105,7 +105,7 @@ def test_filter_returns_original_bytes_unchanged_when_nothing_is_removed():
 
 def test_filter_marks_exit_routes_install_false_on_linux_only():
     """On Linux Nebula must not install the exit route itself (its own UDP would be
-    routed into the tunnel); client/exit_routing.py installs a policy-routed one."""
+    routed into the tunnel); ncclient/core/exit_routing.py installs a policy-routed one."""
     accepted = dict(accepted_subnet_routes=[], accepted_exit_node={"via": "10.100.0.30"})
     linux = yaml.safe_load(filter_accepted_routes(RAW_CONFIG, platform="linux", **accepted))
     exits = [r for r in linux["tun"]["unsafe_routes"] if r["route"] in ("0.0.0.0/0", "::/0")]

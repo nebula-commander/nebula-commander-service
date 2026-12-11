@@ -204,7 +204,7 @@ def device_info(base: str, token: str, timeout: float = 15) -> dict:
 
 
 class MoveTracker:
-    """One network's view of a move, driven by its poll loop (client/ncclient.py)."""
+    """One network's view of a move, driven by its poll loop (ncclient/cli.py)."""
 
     def __init__(self, enrollment_id: str, debug_log: Optional[Callable[[str], None]] = None):
         self.enrollment_id = enrollment_id

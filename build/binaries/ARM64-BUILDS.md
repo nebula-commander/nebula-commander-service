@@ -100,14 +100,14 @@ runs-on: macos-latest  # macos-14+ are ARM64
 #### Option 1: Native (on ARM64 device)
 ```bash
 # On Raspberry Pi, AWS Graviton, etc.
-cd client/binaries
+cd build/binaries
 python3 build.py
 ```
 
 #### Option 2: Docker (on x86_64)
 ```bash
 # On x86_64 Linux with Docker
-cd client/binaries
+cd build/binaries
 docker run --rm --platform linux/arm64 \
   -v "$PWD:/work" \
   -w /work \
@@ -145,7 +145,7 @@ Output: `dist\ncclient.exe` (ARM64)
 
 ```bash
 # On M1/M2/M3/M4 Mac
-cd client/binaries
+cd build/binaries
 python3 build.py
 ```
 

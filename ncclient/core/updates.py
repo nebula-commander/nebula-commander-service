@@ -2,15 +2,15 @@
 Opt-in automatic client updates - the platform-independent part.
 
 Off by default, and only switchable on the device by an administrator, through the
-service (client/service_api.py's set_auto_update, reached via the Windows pipe, the
+service (ncclient/core/service_api.py's set_auto_update, reached via the Windows pipe, the
 Linux D-Bus service or the CLI as root). The server can see the state in the
 heartbeat but never change it.
 
 What "on" means depends on how the client was installed (install_kind()):
 - "windows": the service downloads the MSI named in the signed manifest and installs
-  it during the configured window (client/windows/updater.py).
+  it during the configured window (ncclient/windows/updater.py).
 - "package" (deb/rpm from the official repo): a systemd timer runs
-  ncclient-update.sh during the window (client/linux/auto_update.py).
+  ncclient-update.sh during the window (ncclient/linux/auto_update.py).
 - "nixos": notify only. The version is pinned by the machine's flake, so the client
   checks the signed manifest once a day and reports what's available, with the
   commands to update, but never changes the system.
@@ -18,7 +18,7 @@ What "on" means depends on how the client was installed (install_kind()):
 
 The manifest (https://pkgs.nebulacommander.com/updates/latest.json, signed by CI -
 see .github/workflows/publish-package-repo.yml) is trusted only with a valid Ed25519
-signature from a key in client/update_keys.py. Dev builds (client/version.py) never
+signature from a key in ncclient/core/update_keys.py. Dev builds (ncclient/core/version.py) never
 install anything.
 """
 from __future__ import annotations
@@ -185,7 +185,7 @@ def _trusted_keys() -> "list[bytes]":
     from ncclient.core.update_keys import PUBLIC_KEYS
 
     keys = list(PUBLIC_KEYS)
-    # A local test build may bake in an extra key (client/stamp_version.py
+    # A local test build may bake in an extra key (tools/stamp_version.py
     # --test-key). CI never does, and it can't be set at runtime.
     test = getattr(_version, "UPDATE_TEST_KEY", None)
     if test:

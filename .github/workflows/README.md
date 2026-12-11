@@ -8,7 +8,7 @@ Automatically builds standalone executables for `ncclient` on multiple platforms
 
 1. **Version Tags**: Push a tag like `v0.1.5` to build and create a GitHub Release
 2. **Main Branch**: Builds on every push to `main` (for testing, no release)
-3. **Pull Requests**: Builds when client code changes
+3. **Pull Requests**: Builds when service code changes
 4. **Manual**: Click "Run workflow" in the Actions tab
 
 ### Platforms Built
@@ -37,7 +37,7 @@ Automatically builds standalone executables for `ncclient` on multiple platforms
 #### Create a Release
 
 ```bash
-# Bump version in client/pyproject.toml
+# Bump version in pyproject.toml
 # Then tag and push
 git tag v0.1.5
 git push origin v0.1.5
@@ -92,7 +92,7 @@ The workflow runs `python build.py --test` on each platform. If tests fail, the 
 
 #### Artifacts Not Found
 
-Make sure the `client/binaries/dist/` directory contains the expected executable after the build step.
+Make sure the `build/binaries/dist/` directory contains the expected executable after the build step.
 
 #### Release Not Created
 

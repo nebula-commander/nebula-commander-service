@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
 PyInstaller spec for ncclient-service (Windows service entry point).
-Run from client/windows/: pyinstaller ncclient-service.spec
+Run from build/windows/: pyinstaller ncclient-service.spec
 """
 import os
 
@@ -11,7 +11,7 @@ block_cipher = None
 SCRIPT_DIR = SPECPATH
 REPO_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 
-service_script = os.path.join(SCRIPT_DIR, 'service.py')
+service_script = os.path.join(REPO_ROOT, 'ncclient', 'windows', 'service.py')
 
 a = Analysis(
     [service_script],
@@ -19,20 +19,20 @@ a = Analysis(
     binaries=[],
     datas=[],
     hiddenimports=[
-        'client',
-        'client.ncclient',
-        'client.config',
-        'client.token_store',
-        'client.dns_apply',
-        'client.windows',
-        'client.windows.shared_paths',
-        'client.windows.pipe_protocol',
-        'client.windows.pipe_server',
-        'client.windows.nebula_install',
-        'client.windows.harden',
-        'client.service_api',
-        'client.supervisor',
-        'client.status_store',
+        'ncclient',
+        'ncclient.cli',
+        'ncclient.core.config',
+        'ncclient.core.token_store',
+        'ncclient.core.dns_apply',
+        'ncclient.windows',
+        'ncclient.windows.shared_paths',
+        'ncclient.windows.pipe_protocol',
+        'ncclient.windows.pipe_server',
+        'ncclient.windows.nebula_install',
+        'ncclient.windows.harden',
+        'ncclient.core.service_api',
+        'ncclient.core.supervisor',
+        'ncclient.core.status_store',
         'yaml',
         'ntsecuritycon',
         'win32api',

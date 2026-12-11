@@ -3,7 +3,7 @@
 ## Step 1: Install PyInstaller
 
 ```bash
-cd client/binaries
+cd build/binaries
 pip install -r requirements.txt
 ```
 
@@ -19,7 +19,7 @@ python build.py
 ### Linux/macOS
 
 ```bash
-cd client/binaries
+cd build/binaries
 python build.py
 ```
 

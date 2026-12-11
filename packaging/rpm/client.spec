@@ -2,7 +2,7 @@
 # `rpmbuild --define` (see packaging/rpm/build.py) rather than sed-style
 # textual token substitution - idiomatic for a CI-driven spec with no
 # %prep/%build stage of its own (the ncclient binary is already frozen by
-# client/binaries/build.py before this ever runs; this spec just packages
+# build/binaries/build.py before this ever runs; this spec just packages
 # it, mirroring packaging/deb/build.py's stage-then-archive approach).
 
 # PyInstaller's frozen binary trips up rpmbuild's automatic debuginfo

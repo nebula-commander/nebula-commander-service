@@ -1,7 +1,7 @@
 """
 `sudo ncclient enroll|routes` on a host running the packaged Linux service
 must act on the service's state (/var/lib/ncclient), not root's per-user
-location - see client/ncclient.py's _apply_linux_service_defaults - and the
+location - see ncclient/cli.py's _apply_linux_service_defaults - and the
 CLI's default output dir honors NEBULA_COMMANDER_OUTPUT_DIR (set by the NixOS
 module's wrapper).
 """
