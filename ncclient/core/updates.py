@@ -64,6 +64,12 @@ MANIFEST_URL = "https://pkgs.nebulacommander.com/updates/latest.json"
 # Every asset URL in the manifest must start with this - even a validly signed
 # manifest can't point the updater anywhere else.
 ALLOWED_ASSET_PREFIX = "https://github.com/nebula-commander/nebula-commander/releases/download/"
+# Per-component installers (service MSI, app MSI) are built and released by the
+# distribution repo; pkgs.nebulacommander.com mirrors them.
+COMPONENT_ASSET_PREFIXES = (
+    "https://github.com/nebula-commander/nebula-commander-distribution/releases/download/",
+    "https://pkgs.nebulacommander.com/downloads/",
+)
 SETTINGS_KEY = "auto_update"
 DEFAULT_SETTINGS = {"enabled": False, "window_start": "02:00", "window_end": "05:00"}
 SUPPORTED_KINDS = ("windows", "package", "nixos")
@@ -224,18 +230,34 @@ def verify_manifest(body: bytes, signature: bytes, keys: "list[bytes] | None" = 
         raise UpdateError("Update manifest has an unknown format")
     if parse_version(str(manifest.get("version", ""))) is None:
         raise UpdateError("Update manifest names no stable version")
-    assets = manifest.get("assets") or {}
+    prefixes = tuple(p for p in (ALLOWED_ASSET_PREFIX, getattr(_version, "UPDATE_TEST_ASSET_PREFIX", None)) if p)
+    _check_assets(manifest.get("assets") or {}, prefixes, "")
+    components = manifest.get("components")
+    if components is not None:
+        if not isinstance(components, dict):
+            raise UpdateError("Update manifest components are malformed")
+        comp_prefixes = prefixes + COMPONENT_ASSET_PREFIXES
+        for cname, entry in components.items():
+            if not isinstance(entry, dict) or parse_version(str(entry.get("version", ""))) is None:
+                raise UpdateError(f"Update manifest component {cname!r} names no stable version")
+            _check_assets(entry.get("assets") or {}, comp_prefixes, f"{cname} ")
+            for old in entry.get("history") or []:
+                if not isinstance(old, dict) or parse_version(str(old.get("version", ""))) is None:
+                    raise UpdateError(f"Update manifest component {cname!r} has a bad history entry")
+                _check_assets(old.get("assets") or {}, comp_prefixes, f"{cname} ")
+    return manifest
+
+
+def _check_assets(assets, prefixes: "tuple[str, ...]", label: str) -> None:
     if not isinstance(assets, dict):
         raise UpdateError("Update manifest assets are malformed")
-    prefixes = tuple(p for p in (ALLOWED_ASSET_PREFIX, getattr(_version, "UPDATE_TEST_ASSET_PREFIX", None)) if p)
     for name, asset in assets.items():
         url = (asset or {}).get("url", "") if isinstance(asset, dict) else ""
         sha = (asset or {}).get("sha256", "") if isinstance(asset, dict) else ""
         if not url.startswith(prefixes) or ".." in url:
-            raise UpdateError(f"Update manifest asset {name!r} points outside the official releases")  # nosec B608 - error message, not SQL
+            raise UpdateError(f"Update manifest asset {label}{name!r} points outside the official releases")  # nosec B608 - error message, not SQL
         if not re.fullmatch(r"[0-9a-f]{64}", sha):
-            raise UpdateError(f"Update manifest asset {name!r} has no valid SHA-256")  # nosec B608 - error message, not SQL
-    return manifest
+            raise UpdateError(f"Update manifest asset {label}{name!r} has no valid SHA-256")  # nosec B608 - error message, not SQL
 
 
 def _get(url: str) -> bytes:
