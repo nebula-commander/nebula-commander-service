@@ -213,7 +213,7 @@ jobs:
     name: Build .deb Packages
     runs-on: ubuntu-22.04
     needs: build
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
     steps:
@@ -235,7 +235,8 @@ jobs:
       - name: Build .deb packages
         run: |
           chmod +x artifacts-in/ncclient-linux-amd64 artifacts-in/ncclient-linux-arm64
-          VERSION="${GITHUB_REF_NAME#v}"
+          # A manual run (a dry run of the release) builds packages too, with a dev version.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then VERSION="${GITHUB_REF_NAME#v}"; else VERSION="0.0.0~dev${GITHUB_RUN_NUMBER}"; fi
           python3 packaging/deb/build.py --version "$VERSION" --ncclient-binary artifacts-in/ncclient-linux-amd64
           # arm64 client package (the service package is architecture-independent, built once above)
           python3 packaging/deb/build.py --version "$VERSION" --arch arm64 --only client --ncclient-binary artifacts-in/ncclient-linux-arm64
@@ -278,7 +279,7 @@ jobs:
     name: Build .rpm Packages
     runs-on: ubuntu-22.04
     needs: build
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
     steps:
@@ -305,7 +306,8 @@ jobs:
       - name: Build .rpm packages
         run: |
           chmod +x artifacts-in/ncclient-linux-amd64 artifacts-in/ncclient-linux-arm64
-          VERSION="${GITHUB_REF_NAME#v}"
+          # A manual run (a dry run of the release) builds packages too, with a dev version.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then VERSION="${GITHUB_REF_NAME#v}"; else VERSION="0.0.0~dev${GITHUB_RUN_NUMBER}"; fi
           python3 packaging/rpm/build.py --version "$VERSION" --ncclient-binary artifacts-in/ncclient-linux-amd64
           # arm64 client package (the service package is architecture-independent, built once above)
           python3 packaging/rpm/build.py --version "$VERSION" --arch arm64 --only client --ncclient-binary artifacts-in/ncclient-linux-arm64
