@@ -1632,6 +1632,16 @@ def cmd_run(
         signal.signal(signal.SIGTERM, _stop_on_signal(stop_event))
     except (ValueError, OSError) as e:
         print(f"Could not register SIGTERM handler: {e}", file=sys.stderr)
+    if sys.platform.startswith("freebsd"):
+        # No D-Bus or named pipe here: the OPNsense plugin asks for an immediate poll (after
+        # enrolling, accepting a route, or from its "Poll now" button) with SIGUSR1.
+        from ncclient.core.service_api import request_poll_now
+        try:
+            signal.signal(signal.SIGUSR1, lambda _signum, _frame: request_poll_now())
+        except (ValueError, OSError) as e:
+            print(f"Could not register SIGUSR1 handler: {e}", file=sys.stderr)
+    # NCCLIENT_DEBUG=1: also print the poll loop's debug log (routing, DNS, heartbeat details).
+    debug = os.environ.get("NCCLIENT_DEBUG", "").strip().lower() in ("1", "true", "yes", "on")
 
     dbus_thread = None
     if sys.platform.startswith("linux"):
@@ -1665,6 +1675,7 @@ def cmd_run(
             status_callback=_log_callback,
             default_server=server,
             log=lambda m: print(f"[info] {m}", flush=True),
+            dns_debug_log=(lambda m: print(f"[debug] {m}", flush=True)) if debug else None,
         ).run()
     except KeyboardInterrupt:
         print("\nStopped.")

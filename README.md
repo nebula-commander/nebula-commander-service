@@ -270,6 +270,8 @@ ncclient and Nebula and adds a GUI; it reports itself as `opnsense`, plain FreeB
 - **Token**: there is no keyring here; set `NEBULA_DEVICE_TOKEN_FILE` (tokens are then kept
   next to it, in `tokens/`).
 - Split-horizon DNS (`--accept-dns`) and automatic updates are not supported on FreeBSD.
+- `kill -USR1 <ncclient pid>` asks for an immediate poll (FreeBSD only; Linux apps use D-Bus).
+- `NCCLIENT_DEBUG=1` adds the poll loop's debug log (routing, DNS, heartbeat) to the output.
 
 ## Windows 11
 
