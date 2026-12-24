@@ -241,7 +241,41 @@ class Supervisor:
 
     def _config_filter(self, eid: str, name: str) -> Callable[[bytes], bytes]:
         dev_filter, port_filter = self._dev_filter(eid, name), self._port_filter(eid, name)
-        return lambda config_bytes: port_filter(dev_filter(config_bytes))
+        socket_filter = self._socket_filter(eid)
+        return lambda config_bytes: socket_filter(port_filter(dev_filter(config_bytes)))
+
+    # --- Nebula's local control socket -------------------------------------------------
+
+    def _socket_filter(self, eid: str) -> Callable[[bytes], bytes]:
+        """Give each network its own local_api.control.socket (Nebula 1.12+): by default
+        every Nebula on the host opens /var/run/nebula/ctl.sock, and all but the first run
+        without one ("Could not start the local control socket"). The socket goes in the
+        network's own directory, so it is removed with it. A socket the server's config sets
+        is kept. Not on Windows (untested there), nor when the path would be too long for
+        a unix socket (sun_path: 104 bytes on BSD/macOS)."""
+        path = os.path.join(cfg.enrollment_dir(self.output_dir, eid), "ctl.sock")
+
+        def f(config_bytes: bytes) -> bytes:
+            if sys.platform == "win32" or len(os.fsencode(path)) >= 100:
+                return config_bytes
+            import yaml
+            try:
+                parsed = yaml.safe_load(config_bytes)
+            except yaml.YAMLError:
+                return config_bytes
+            if not isinstance(parsed, dict):
+                return config_bytes
+            local_api = parsed.get("local_api")
+            if local_api is not None and not isinstance(local_api, dict):
+                return config_bytes
+            control = (local_api or {}).get("control")
+            if control is not None and not isinstance(control, dict):
+                return config_bytes
+            if (control or {}).get("socket"):
+                return config_bytes
+            parsed.setdefault("local_api", {}).setdefault("control", {})["socket"] = path
+            return yaml.safe_dump(parsed, default_flow_style=False, sort_keys=False).encode()
+        return f
 
     # --- tun devices -------------------------------------------------------------------
 
