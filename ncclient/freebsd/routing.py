@@ -9,11 +9,19 @@ Same two entry points as ncclient.linux.routing, chosen by ncclient.core.platfor
 
 Unlike Linux, ncclient does **not** write packet-filter rules here. On OPNsense the firewall owns
 the whole pf ruleset and rewrites it on every filter reload, so rules loaded behind its back would
-silently vanish. Instead apply_routes() writes the desired state to a small JSON file per tun
-device (routing_state_dir()/<tun_dev>.json) and runs a hook; the OPNsense plugin's firewall hook
-reads those files and registers the pass and outbound-NAT rules through OPNsense's own plugin API
-on every reload. On plain FreeBSD (no hook) only IP forwarding is switched on, and NAT for an exit
-node is left to the administrator, the same as for other non-Linux clients.
+silently vanish. Instead apply_routes() publishes this Nebula device's state to a small JSON file
+(routing_state_dir()/<tun_dev>.json: advertised routes, exit node, overlay networks, listen port)
+and runs a hook when it changed; the OPNsense plugin's firewall hook reads those files and
+registers the pass and outbound-NAT rules through OPNsense's own plugin API on every reload.
+
+The state describes the device, not just its routes, so it is published on every poll
+(PUBLISHES_DEVICE): a Nebula restart recreates the device (losing its interface group) and the
+overlay address only exists once Nebula is up, and both must reach the firewall. With
+NCCLIENT_IFGROUP set, the device is (re)joined to that interface group (the plugin's "Nebula"
+group, which OPNsense rules can use). withdraw() removes the state when ncclient stops.
+
+On plain FreeBSD (no hook) only IP forwarding is switched on, and NAT for an exit node is left to
+the administrator, the same as for other non-Linux clients.
 
 Never raises: a routing-automation failure is logged, not allowed to take down the poll loop.
 """
@@ -23,9 +31,10 @@ import os
 import re
 import shlex
 import subprocess  # nosec B404 - shell=False with fixed or validated argv
-import time
 from typing import Callable, Optional
 
+# cli calls apply_routes() on every poll (not only when the routes change), and withdraw() on stop.
+PUBLISHES_DEVICE = True
 EXIT_ROUTES = ("0.0.0.0/0", "::/0")
 OPNSENSE_MARKER = "/usr/local/opnsense"
 DEFAULT_STATE_DIR = "/var/run/ncclient/routing"
@@ -187,15 +196,65 @@ def _set_forwarding(routes: list[str], debug_log: Optional[Callable[[str], None]
             _log(f"sysctl {kv} failed: {(r.stderr if r else '').strip()}", debug_log)
 
 
+def _device_details(tun_dev: str) -> Optional[dict]:
+    """The device as `ifconfig` sees it right now, or None if it doesn't exist (yet)."""
+    r = _run(["/sbin/ifconfig", tun_dev], timeout=10)
+    if r is None or r.returncode != 0:
+        return None
+    parsed = parse_ifconfig(r.stdout or "")
+    return parsed[0] if parsed else None
+
+
+def _ensure_group(tun_dev: str, details: Optional[dict], debug_log: Optional[Callable[[str], None]]) -> None:
+    group = (os.environ.get("NCCLIENT_IFGROUP") or "").strip()
+    if not group or details is None or group in details["groups"]:
+        return
+    if not _TUN_DEV_RE.match(group) or group[-1].isdigit():   # pf: group names must not end in a digit
+        _log(f"NCCLIENT_IFGROUP {group!r} is not a usable interface group name", debug_log)
+        return
+    r = _run(["/sbin/ifconfig", tun_dev, "group", group], timeout=10)
+    if r is None or r.returncode != 0:
+        _log(f"ifconfig {tun_dev} group {group} failed: {(r.stderr if r else '').strip()}", debug_log)
+    else:
+        details["groups"].append(group)
+
+
+def _run_hook(debug_log: Optional[Callable[[str], None]]) -> None:
+    argv = _hook_argv()
+    if not argv:
+        return
+    r = _run(argv, timeout=120)
+    if r is None or r.returncode != 0:
+        _log(f"routing hook {' '.join(argv)!r} failed: {((r.stderr or r.stdout) if r else '').strip()}", debug_log)
+    else:
+        _log(f"routing hook ran: {' '.join(argv)}", debug_log)
+
+
+def withdraw(tun_dev: str, debug_log: Optional[Callable[[str], None]] = None) -> None:
+    """ncclient is stopping (or leaving the network): drop the device's state, so the plugin
+    drops its rules. Never raises."""
+    try:
+        if not tun_dev or not _TUN_DEV_RE.match(tun_dev):
+            return
+        path = _state_path(tun_dev)
+        if os.path.exists(path):
+            os.remove(path)
+            _run_hook(debug_log)
+    except Exception as e:
+        _log(f"withdrawing routing state failed: {e}", debug_log)
+
+
 def apply_routes(
     unsafe_routes: list[dict],
     tun_dev: str,
     debug_log: Optional[Callable[[str], None]] = None,
+    listen_port: Optional[int] = None,
 ) -> None:
     """
-    Idempotent: publish this node's advertised CIDRs for its tun device and run the hook when
-    they changed. An empty list removes the state file (and runs the hook), so the plugin drops
-    the rules. Never raises.
+    Idempotent and cheap (one `ifconfig`, one file compare): publish the device's state with
+    this node's advertised CIDRs (possibly none) and run the hook when the state changed.
+    listen_port: Nebula's configured UDP port (0 = random), for the firewall's WAN rule.
+    Never raises.
     """
     try:
         if not tun_dev or not _TUN_DEV_RE.match(tun_dev):
@@ -208,29 +267,24 @@ def apply_routes(
             except ValueError:
                 _log(f"Skipping invalid advertised route {entry!r}", debug_log)
         routes = sorted(set(routes))
-        path = _state_path(tun_dev)
-        if routes:
-            changed = _write_state(path, {
-                "tun_dev": tun_dev,
-                "routes": [r for r in routes if r not in EXIT_ROUTES],
-                "exit_node": any(r in EXIT_ROUTES for r in routes),
-                "exit_routes": [r for r in routes if r in EXIT_ROUTES],
-                "updated": int(time.time()),
-            })
-        else:
-            changed = os.path.exists(path)
-            if changed:
-                os.remove(path)
+        details = _device_details(tun_dev)
+        _ensure_group(tun_dev, details, debug_log)
+        # Only what the firewall needs, and nothing that changes on its own (no timestamps):
+        # every content change costs a filter reload.
+        changed = _write_state(_state_path(tun_dev), {
+            "tun_dev": tun_dev,
+            "device_present": details is not None,
+            "overlay_networks": details["inet"] if details else [],
+            "listen_port": int(listen_port) if isinstance(listen_port, int) and 0 <= listen_port <= 65535 else None,
+            "routes": [r for r in routes if r not in EXIT_ROUTES],
+            "exit_node": any(r in EXIT_ROUTES for r in routes),
+            "exit_routes": [r for r in routes if r in EXIT_ROUTES],
+        })
         if not is_opnsense() and routes:
             _set_forwarding(routes, debug_log)
             if any(r in EXIT_ROUTES for r in routes):
                 _log("exit node on plain FreeBSD: configure NAT (pf nat-on) for the overlay yourself", debug_log)
-        argv = _hook_argv()
-        if changed and argv:
-            r = _run(argv, timeout=120)
-            if r is None or r.returncode != 0:
-                _log(f"routing hook {' '.join(argv)!r} failed: {((r.stderr or r.stdout) if r else '').strip()}", debug_log)
-            else:
-                _log(f"routing hook ran: {' '.join(argv)}", debug_log)
+        if changed:
+            _run_hook(debug_log)
     except Exception as e:  # never take down the poll loop
         _log(f"applying advertised routes failed: {e}", debug_log)

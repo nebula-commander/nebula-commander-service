@@ -189,11 +189,12 @@ sides (gateway and consumer), and what to do on Windows/macOS/Docker or a bare
 
 **On FreeBSD / OPNsense**, a gateway reports its interfaces (from `ifconfig`) the same
 way, but `ncclient` does not write pf rules itself: OPNsense rewrites the whole ruleset
-on every filter reload. Instead it publishes what this node advertises to
-`/var/run/ncclient/routing/<tun dev>.json` (`NCCLIENT_ROUTING_STATE_DIR` overrides the
-directory) and runs `configctl filter reload` (`NCCLIENT_ROUTES_HOOK` overrides the
-command, empty disables it). The OPNsense plugin turns that file into pass and outbound
-NAT rules. On plain FreeBSD only IP forwarding is switched on; NAT for an exit node is
+on every filter reload. Instead it publishes its Nebula device's state (advertised routes,
+exit node, overlay network, listen port) to `/var/run/ncclient/routing/<tun dev>.json`
+(`NCCLIENT_ROUTING_STATE_DIR` overrides the directory) and runs `configctl filter reload`
+when that changed (`NCCLIENT_ROUTES_HOOK` overrides the command, empty disables it); the
+file is removed when ncclient stops. With `NCCLIENT_IFGROUP` set, the device is kept in
+that interface group. The OPNsense plugin turns the file into pass and outbound NAT rules. On plain FreeBSD only IP forwarding is switched on; NAT for an exit node is
 yours to configure.
 
 ## Server moves

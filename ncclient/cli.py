@@ -888,6 +888,37 @@ def _fill_enrollment_details(base: str, token: str, enrollment_id: str, debug_lo
         return False
 
 
+def _config_listen_port(output_dir: str) -> "int | None":
+    """listen.port from this network's config.yaml on disk (0 = random), or None."""
+    try:
+        import yaml
+        with open(_config_path(output_dir), encoding="utf-8") as f:
+            port = ((yaml.safe_load(f) or {}).get("listen") or {}).get("port")
+        return int(port) if port is not None else None
+    except (OSError, ValueError, TypeError, AttributeError, ImportError):
+        return None
+    except Exception:  # yaml.YAMLError and friends: best effort only
+        return None
+
+
+def _withdraw_host_routing(tun_dev: "str | None", advertised: "list | None", debug_log) -> None:
+    """Undo what the poll loop applied for this device's advertised routes: platforms that
+    publish device state (FreeBSD/OPNsense) withdraw it whenever a device was in use, the
+    others (Linux) only clear rules they installed."""
+    host_routing = platform_routing.module()
+    if host_routing is None:
+        return
+    try:
+        if getattr(host_routing, "PUBLISHES_DEVICE", False):
+            if tun_dev:
+                host_routing.withdraw(tun_dev, debug_log=debug_log)
+        elif advertised:
+            host_routing.apply_routes([], tun_dev or "nebula1", debug_log=debug_log)
+    except Exception as e:
+        if debug_log:
+            debug_log(f"removing advertised routes failed: {e}")
+
+
 def _fetch_advertised_routes(
     base: str,
     token: str,
@@ -1244,12 +1275,7 @@ def run_poll_loop(
         if current_tun_dev:  # no config yet: nothing applied (see the start-up clean-up)
             remove_split_horizon_dns(current_tun_dev)
         exit_routing.remove(output_dir, dns_debug_log)
-        if last_advertised_routes and (host_routing := platform_routing.module()) is not None:
-            try:
-                host_routing.apply_routes([], current_tun_dev or "nebula1", debug_log=dns_debug_log)
-            except Exception as e:
-                if dns_debug_log:
-                    dns_debug_log(f"removing advertised routes failed: {e}")
+        _withdraw_host_routing(last_routes_tun_dev or current_tun_dev, last_advertised_routes, dns_debug_log)
         last_advertised_routes = None
 
     if not status_callback:
@@ -1368,14 +1394,22 @@ def run_poll_loop(
                         routes_tun_dev = (
                             _effective_tun_dev(r.content) if r.status_code == 200 else None
                         ) or current_tun_dev
-                        if routes_tun_dev and (advertised_routes != (last_advertised_routes or []) or (
+                        # FreeBSD/OPNsense publish the device's state on every poll (cheap, and
+                        # the plugin needs the device even with no routes); Linux only re-applies
+                        # its nftables table when something changed.
+                        publishes = getattr(host_routing, "PUBLISHES_DEVICE", False)
+                        if routes_tun_dev and (publishes or advertised_routes != (last_advertised_routes or []) or (
                             advertised_routes and routes_tun_dev != last_routes_tun_dev
                         )):
                             try:
+                                if publishes and last_routes_tun_dev and last_routes_tun_dev != routes_tun_dev:
+                                    host_routing.withdraw(last_routes_tun_dev, debug_log=dns_debug_log)
+                                extra = {"listen_port": _config_listen_port(output_dir)} if publishes else {}
                                 host_routing.apply_routes(
                                     [{"route": route} for route in advertised_routes],
                                     routes_tun_dev,
                                     debug_log=dns_debug_log,
+                                    **extra,
                                 )
                                 last_advertised_routes = advertised_routes
                                 last_routes_tun_dev = routes_tun_dev
@@ -1531,12 +1565,7 @@ def run_poll_loop(
         exit_routing.remove(output_dir, dns_debug_log)
         # Forward/NAT rules for a Nebula that is no longer running are dead weight; the
         # next start re-applies them on its first poll.
-        if last_advertised_routes and (host_routing := platform_routing.module()) is not None:
-            try:
-                host_routing.apply_routes([], last_routes_tun_dev or current_tun_dev or "nebula1", debug_log=dns_debug_log)
-            except Exception as e:
-                if dns_debug_log:
-                    dns_debug_log(f"removing advertised routes on exit failed: {e}")
+        _withdraw_host_routing(last_routes_tun_dev or current_tun_dev, last_advertised_routes, dns_debug_log)
         if accept_dns and current_tun_dev:  # no config yet: nothing applied
             if dns_debug_log:
                 dns_debug_log("removing split-horizon on exit")
