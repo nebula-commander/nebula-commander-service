@@ -624,7 +624,8 @@ def set_auto_update(enabled: bool, window_start: "str | None" = None, window_end
             raise updates.UpdateError(
                 "Automatic updates aren't available for this kind of install (they cover the "
                 "Windows installer, deb/rpm packages from the official repository, and NixOS). "
-                "Docker images, Flatpak and pip installs are updated the way they were installed."
+                "Docker images, Flatpak, pip installs and the OPNsense plugin are updated the way "
+                "they were installed (for OPNsense: System > Firmware)."
             )
         with _lock:
             if kind == "package":

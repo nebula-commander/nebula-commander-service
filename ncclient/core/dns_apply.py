@@ -113,6 +113,22 @@ def _elevation_message() -> str:
     )
 
 
+def _unsupported_platform() -> bool:
+    """Split-horizon DNS is implemented for Linux and Windows only. On FreeBSD/OPNsense the
+    Linux code paths (systemd-resolved, NetworkManager, /etc/resolv.conf) must never run:
+    OPNsense owns its resolver (Unbound). Reported once, then skipped quietly."""
+    if sys.platform == "win32" or sys.platform.startswith("linux"):
+        return False
+    global _unsupported_reported
+    if not _unsupported_reported:
+        _unsupported_reported = True
+        print(f"Split-horizon DNS (--accept-dns) is not supported on {sys.platform} yet; skipped.", file=sys.stderr)
+    return True
+
+
+_unsupported_reported = False
+
+
 def _safe_tun_dev(tun_dev: str | None) -> str | None:
     """tun_dev if it is interface-name shaped, else None (falls back to name matching)."""
     if tun_dev and _TUN_DEV_RE.match(tun_dev) and tun_dev not in (".", ".."):
@@ -133,6 +149,8 @@ def apply_split_horizon_dns(
     back to the first interface whose name contains "nebula".
     Returns True if applied, False if skipped (no config, no privilege, or error).
     """
+    if _unsupported_platform():
+        return False
     if not _can_apply():
         print(_elevation_message(), file=sys.stderr)
         return False
@@ -172,6 +190,8 @@ def remove_split_horizon_dns(tun_dev: str | None = None) -> bool:
     ncclient instances on the host keep theirs.
     Returns True if removed or already absent, False if no privilege or error.
     """
+    if _unsupported_platform():
+        return True   # nothing was ever applied
     if not _can_apply():
         return False
     if sys.platform == "win32":
@@ -188,6 +208,8 @@ def ensure_split_horizon_dns(config_dict: dict, tun_dev: str | None = None) -> b
     """
     if sys.platform == "win32":
         return True
+    if _unsupported_platform():
+        return False
     a = _linux_applied
     if (
         a

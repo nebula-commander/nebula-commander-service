@@ -94,6 +94,8 @@ def install_kind() -> str:
 
     deb/rpm units and the NixOS module set NEBULA_COMMANDER_INSTALL_KIND; a frozen
     Windows build is always the MSI install (the service and the bundled ncclient)."""
+    if sys.platform.startswith("freebsd"):
+        return "unsupported"   # FreeBSD/OPNsense: the OS package manager (pkg) owns updates
     kind = os.environ.get("NEBULA_COMMANDER_INSTALL_KIND", "").strip().lower()
     if kind in SUPPORTED_KINDS:
         return kind

@@ -187,6 +187,15 @@ no manual host setup needed there either. See
 sides (gateway and consumer), and what to do on Windows/macOS/Docker or a bare
 `nebula` install where the gateway-side automation doesn't run.
 
+**On FreeBSD / OPNsense**, a gateway reports its interfaces (from `ifconfig`) the same
+way, but `ncclient` does not write pf rules itself: OPNsense rewrites the whole ruleset
+on every filter reload. Instead it publishes what this node advertises to
+`/var/run/ncclient/routing/<tun dev>.json` (`NCCLIENT_ROUTING_STATE_DIR` overrides the
+directory) and runs `configctl filter reload` (`NCCLIENT_ROUTES_HOOK` overrides the
+command, empty disables it). The OPNsense plugin turns that file into pass and outbound
+NAT rules. On plain FreeBSD only IP forwarding is switched on; NAT for an exit node is
+yours to configure.
+
 ## Server moves
 
 When the Nebula Commander server a network belongs to moves to another address
@@ -247,6 +256,19 @@ ncclient works on macOS (Intel and Apple Silicon). Use Python 3.10+ and install 
 - **Default output dir** is `/etc/nebula` (same as Linux). If you run as a normal user, use `--output-dir ~/.nebula` so you don't need sudo to write config/certs.
 - **Nebula**: ncclient runs `nebula` from your PATH by default. After `brew install nebula`, you usually don't need `--nebula`. Use `--nebula /opt/homebrew/bin/nebula` (Apple Silicon) or `--nebula /usr/local/bin/nebula` (Intel) only if it's not on PATH. Do not use `--restart-service`; macOS uses launchd, not systemd.
 - To run ncclient in the background, use **launchd** (e.g. a LaunchAgent in `~/Library/LaunchAgents` or a LaunchDaemon in `/Library/LaunchDaemons`).
+
+## FreeBSD and OPNsense
+
+ncclient runs on FreeBSD (tested on OPNsense 26.7 / FreeBSD 15.1; Python 3.10+, with `py3x-requests`, `py3x-pyyaml` and
+`py3x-cryptography` from packages). On OPNsense, use the OPNsense plugin, which bundles
+ncclient and Nebula and adds a GUI; it reports itself as `opnsense`, plain FreeBSD as
+`freebsd`.
+
+- **Nebula**: use the upstream `nebula-freebsd-amd64` release (1.10 or newer). The FreeBSD
+  package `security/nebula` is 1.8.x, which cannot load the v2 certificates new networks issue.
+- **Token**: there is no keyring here; set `NEBULA_DEVICE_TOKEN_FILE` (tokens are then kept
+  next to it, in `tokens/`).
+- Split-horizon DNS (`--accept-dns`) and automatic updates are not supported on FreeBSD.
 
 ## Windows 11
 

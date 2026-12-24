@@ -110,6 +110,9 @@ def _detect_os_platform() -> str:
         return "macos"
     if sys.platform.startswith("linux"):
         return "linux"
+    if sys.platform.startswith("freebsd"):
+        from ncclient.freebsd.routing import is_opnsense
+        return "opnsense" if is_opnsense() else "freebsd"
     return sys.platform
 
 
@@ -320,6 +323,7 @@ def filter_accepted_routes(
 # since this module's own callers (cmd_routes_accept below) and historical
 # external importers still expect `ncclient.cli.validate_new_subnet_route`.
 from ncclient.core.service_api import validate_new_subnet_route  # noqa: E402
+from ncclient.core import platform_routing  # noqa: E402
 
 
 def _route_selection_fingerprint(
@@ -804,10 +808,11 @@ def _send_heartbeat(
     its actual check-in cadence instead of a guessed default. If this node is a lighthouse
     and has pinged its peers, also reports what it found.
 
-    Always reports os_platform (linux/windows/macos - see _detect_os_platform), used
-    for the node's OS badge in the UI. On Linux, also reports the interfaces available
-    to advertise as a subnet route (tun_dev, this node's own overlay device, is
-    excluded) - see linux_routing.discover_available_subnets. Lets the backend gate
+    Always reports os_platform (linux/windows/macos/freebsd/opnsense - see
+    _detect_os_platform), used for the node's OS badge in the UI. On Linux and FreeBSD,
+    also reports the interfaces available to advertise as a subnet route (tun_dev, this
+    node's own overlay device, is excluded) - see discover_available_subnets in
+    ncclient.linux.routing / ncclient.freebsd.routing. Lets the backend gate
     and populate the subnet-router/exit-node UI without ncclient needing its own
     reporting endpoint.
     """
@@ -817,10 +822,10 @@ def _send_heartbeat(
         body.update(extra_fields)
     if peer_reachability:
         body["peer_reachability"] = peer_reachability
-    if sys.platform.startswith("linux"):
+    host_routing = platform_routing.module()
+    if host_routing is not None:
         try:
-            from ncclient.linux import routing as linux_routing
-            body["available_subnets"] = linux_routing.discover_available_subnets(tun_dev)
+            body["available_subnets"] = host_routing.discover_available_subnets(tun_dev)
         except Exception as e:
             if debug_log:
                 debug_log(f"subnet discovery failed: {e}")
@@ -1239,10 +1244,9 @@ def run_poll_loop(
         if current_tun_dev:  # no config yet: nothing applied (see the start-up clean-up)
             remove_split_horizon_dns(current_tun_dev)
         exit_routing.remove(output_dir, dns_debug_log)
-        if sys.platform.startswith("linux") and last_advertised_routes:
+        if last_advertised_routes and (host_routing := platform_routing.module()) is not None:
             try:
-                from ncclient.linux import routing as linux_routing
-                linux_routing.apply_routes([], current_tun_dev or "nebula1", debug_log=dns_debug_log)
+                host_routing.apply_routes([], current_tun_dev or "nebula1", debug_log=dns_debug_log)
             except Exception as e:
                 if dns_debug_log:
                     dns_debug_log(f"removing advertised routes failed: {e}")
@@ -1355,7 +1359,7 @@ def run_poll_loop(
                         tun_dev=current_tun_dev,
                         extra_fields=mover.heartbeat_fields() if mover is not None else None,
                     )
-                    if sys.platform.startswith("linux"):
+                    if (host_routing := platform_routing.module()) is not None:
                         advertised_routes = _fetch_advertised_routes(base, token, dns_debug_log)
                         # The device from this response's config (a new network's first
                         # poll has no config on disk yet), else the one written last.
@@ -1368,8 +1372,7 @@ def run_poll_loop(
                             advertised_routes and routes_tun_dev != last_routes_tun_dev
                         )):
                             try:
-                                from ncclient.linux import routing as linux_routing
-                                linux_routing.apply_routes(
+                                host_routing.apply_routes(
                                     [{"route": route} for route in advertised_routes],
                                     routes_tun_dev,
                                     debug_log=dns_debug_log,
@@ -1528,10 +1531,9 @@ def run_poll_loop(
         exit_routing.remove(output_dir, dns_debug_log)
         # Forward/NAT rules for a Nebula that is no longer running are dead weight; the
         # next start re-applies them on its first poll.
-        if sys.platform.startswith("linux") and last_advertised_routes:
+        if last_advertised_routes and (host_routing := platform_routing.module()) is not None:
             try:
-                from ncclient.linux import routing as linux_routing
-                linux_routing.apply_routes([], last_routes_tun_dev or current_tun_dev or "nebula1", debug_log=dns_debug_log)
+                host_routing.apply_routes([], last_routes_tun_dev or current_tun_dev or "nebula1", debug_log=dns_debug_log)
             except Exception as e:
                 if dns_debug_log:
                     dns_debug_log(f"removing advertised routes on exit failed: {e}")
