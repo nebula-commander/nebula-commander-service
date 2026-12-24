@@ -131,3 +131,11 @@ def test_only_the_nebula1_instance_deletes_the_pre_0_8_0_table(monkeypatch):
     deleted.clear()
     linux_routing._delete_table("nebula1")
     assert deleted == ["ncclient_routing_nebula1", "ncclient_routing"]
+
+
+def test_host_addresses_other_than_the_overlay_are_closed_to_the_tunnel():
+    script = linux_routing._build_nft_script([{"route": "192.168.1.0/24"}], "nc-a", None)
+    assert "chain input {" in script
+    assert 'iifname "nc-a" fib daddr type local fib daddr . iif type != local drop' in script
+    # Forwarding to the routed subnet is unchanged.
+    assert 'iifname "nc-a" ip daddr 192.168.1.0/24 accept' in script

@@ -401,6 +401,16 @@ def _build_nft_script(unsafe_routes: list[dict], tun_dev: str, debug_log: Option
         subnet_rules.append(f'    {family} saddr {net} oifname "{tun_dev}" accept')
 
     lines = [f"table inet {nft_table(tun_dev)} {{"]
+    # The host's own addresses are not reachable from the tunnel, except the tunnel's own
+    # overlay address (Nebula's group rules decide that one). A routed LAN contains this
+    # host's LAN address, and an exit node's 0.0.0.0/0 contains all of them, so Nebula's
+    # consumer rules (local_cidr = the route) would otherwise open every service it has on
+    # those addresses (SSH, admin UIs) to every node that uses the route. `fib daddr . iif`
+    # is "an address of the interface the packet came in on".
+    lines.append("    chain input {")
+    lines.append("        type filter hook input priority filter; policy accept;")
+    lines.append(f'        iifname "{tun_dev}" fib daddr type local fib daddr . iif type != local drop')
+    lines.append("    }")
     lines.append("    chain forward {")
     lines.append("        type filter hook forward priority filter; policy accept;")
     lines.extend(subnet_rules)
