@@ -104,3 +104,18 @@ def test_windows_interface_ipv4_falls_back_to_powershell(monkeypatch):
     monkeypatch.setattr(connectivity.subprocess, "run",
                         lambda *a, **k: subprocess.CompletedProcess(a, 0, "10.100.0.2\n", ""))
     assert connectivity.interface_ipv4("nebula1") == "10.100.0.2"
+
+
+def test_interface_ipv4_uses_ifconfig_on_freebsd(monkeypatch):
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(
+            argv, 0, stdout="nc-abc: flags=1008051<UP,POINTOPOINT,RUNNING,MULTICAST,LOWER_UP> mtu 1300\n"
+                           "\tinet 10.88.0.2 --> 10.88.0.2 netmask 0xffffff00\n", stderr="")
+
+    monkeypatch.setattr(connectivity.sys, "platform", "freebsd15")
+    monkeypatch.setattr(connectivity.subprocess, "run", fake_run)
+    assert connectivity.interface_ipv4("nc-abc") == "10.88.0.2"
+    assert calls == [["ifconfig", "nc-abc", "inet"]]

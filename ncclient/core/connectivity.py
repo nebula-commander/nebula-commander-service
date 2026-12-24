@@ -59,6 +59,14 @@ def interface_ipv4(dev: str) -> str | None:
                  " | Select-Object -First 1 -ExpandProperty IPAddress"],
                 capture_output=True, text=True, timeout=15,
             ).stdout.strip()
+        elif sys.platform.startswith("freebsd"):
+            # No iproute2: "inet 10.88.0.2 --> 10.88.0.2 netmask 0xffffff00" on a tun.
+            out = subprocess.run(  # nosec B603 B607
+                ["ifconfig", dev, "inet"],
+                capture_output=True, text=True, timeout=5,
+            ).stdout
+            m = re.search(r"inet (\d+\.\d+\.\d+\.\d+)", out)
+            out = m.group(1) if m else ""
         else:
             out = subprocess.run(  # nosec B603 B607
                 ["ip", "-4", "-o", "addr", "show", "dev", dev],
