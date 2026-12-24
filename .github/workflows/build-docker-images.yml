@@ -5,7 +5,12 @@ on:
   workflow_run:
     workflows: ["Build ncclient Binaries"]
     types: [completed]
-  workflow_dispatch:  # Allow manual trigger (uses VERSION=latest)
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release to build, e.g. 0.9.3 (builds tag v<version>). Empty = a dev build tagged latest.'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -32,6 +37,8 @@ jobs:
 
       - name: Set version
         id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_run" ]; then
             if [ "${{ github.event.workflow_run.conclusion }}" != "success" ]; then
@@ -46,6 +53,10 @@ jobs:
             else
               echo "version=latest" >> $GITHUB_OUTPUT
             fi
+          elif [ -n "$INPUT_VERSION" ]; then
+            # Manual rebuild of a release; the build job checks out tag v<version>.
+            git rev-parse -q --verify "refs/tags/v$INPUT_VERSION" >/dev/null || { echo "::error::no tag v$INPUT_VERSION"; exit 1; }
+            echo "version=$INPUT_VERSION" >> $GITHUB_OUTPUT
           elif [ "${{ github.event_name }}" = "push" ] && [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
           else
@@ -64,6 +75,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version && format('refs/tags/v{0}', inputs.version) || '' }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
