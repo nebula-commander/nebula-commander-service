@@ -98,6 +98,7 @@ def test_apply_publishes_device_state_and_reloads_only_on_change(state_dir, monk
         "routes": ["192.168.56.0/24"],          # host bits dropped, exit route split out
         "exit_node": True,
         "exit_routes": ["0.0.0.0/0"],
+        "sources": None,                         # server sent none: unknown, not "no one"
     }
     assert calls == [RELOAD]                      # no sysctl on OPNsense
 
@@ -229,3 +230,20 @@ def test_auto_update_unsupported_on_freebsd(monkeypatch):
     monkeypatch.setattr(sys, "platform", "freebsd15")
     monkeypatch.setenv("NEBULA_COMMANDER_INSTALL_KIND", "package")   # must not reach the Linux timer code
     assert updates.install_kind() == "unsupported"
+
+
+def test_apply_publishes_route_sources(state_dir, monkeypatch):
+    monkeypatch.delenv("NCCLIENT_ROUTES_HOOK", raising=False)
+    monkeypatch.delenv("NCCLIENT_IFGROUP", raising=False)
+    _capture(monkeypatch, opnsense=True)
+    routing.apply_routes([
+        {"route": "192.168.56.0/24", "sources": ["10.88.0.3/32", "10.88.0.3", "bogus", "172.20.0.0/24"]},
+        {"route": "0.0.0.0/0", "sources": ["10.88.0.4/32"]},
+        {"route": "10.50.0.0/16", "sources": []},
+    ], "office")
+    state = json.loads((state_dir / "office.json").read_text())
+    assert state["sources"] == {
+        "192.168.56.0/24": ["10.88.0.3/32", "172.20.0.0/24"],   # cleaned, de-duplicated
+        "0.0.0.0/0": ["10.88.0.4/32"],
+        "10.50.0.0/16": [],                                      # no consumers: no one
+    }

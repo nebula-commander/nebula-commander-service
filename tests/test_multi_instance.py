@@ -139,3 +139,32 @@ def test_host_addresses_other_than_the_overlay_are_closed_to_the_tunnel():
     assert 'iifname "nc-a" fib daddr type local fib daddr . iif type != local drop' in script
     # Forwarding to the routed subnet is unchanged.
     assert 'iifname "nc-a" ip daddr 192.168.1.0/24 accept' in script
+
+
+def test_routes_without_sources_keep_the_plain_accepts():
+    script = linux_routing._build_nft_script([{"route": "192.168.1.0/24"}], "nc-a", None)
+    assert 'iifname "nc-a" drop' not in script
+    assert "saddr {" not in script
+
+
+def test_routes_with_sources_are_scoped_to_their_consumers(monkeypatch):
+    monkeypatch.setattr(linux_routing, "_default_route_iface", lambda: "eth0")
+    script = linux_routing._build_nft_script([
+        {"route": "192.168.1.0/24", "sources": ["10.1.0.2/32", "172.20.0.0/24"]},
+        {"route": "10.50.0.0/16", "sources": []},
+        {"route": "0.0.0.0/0", "sources": ["10.1.0.3/32"]},
+    ], "nc-a", None)
+    assert 'iifname "nc-a" ip saddr { 10.1.0.2/32, 172.20.0.0/24 } ip daddr 192.168.1.0/24 accept' in script
+    # No consumers: nothing forwarded to it, but LAN-side traffic out is still allowed.
+    assert "ip daddr 10.50.0.0/16 accept" not in script
+    assert 'ip saddr 10.50.0.0/16 oifname "nc-a" accept' in script
+    # Exit: only its consumers, never to private space or the routed subnets (10.50/16
+    # is inside 10/8 and collapsed into it).
+    exit_rule = next(l for l in script.splitlines() if "daddr !=" in l)
+    assert 'ip saddr { 10.1.0.3/32 }' in exit_rule
+    assert "192.168.0.0/16" in exit_rule and "10.0.0.0/8" in exit_rule and "10.50.0.0/16" not in exit_rule
+    lines = [l.strip() for l in script.splitlines()]
+    forward = lines[lines.index("chain forward {"):]
+    assert forward[2] == 'iifname "nc-a" ct state established,related accept'
+    assert forward[forward.index("}") - 1] == 'iifname "nc-a" drop'
+    assert 'iifname "nc-a" oifname "eth0" masquerade' in script

@@ -30,6 +30,8 @@ import subprocess  # nosec B404 - used with shell=False and validated/fixed args
 import sys
 from typing import Callable, Optional
 
+from ncclient.core import route_scope
+
 _SYSTEM_LIBRARY_ENV_STRIP = ("LD_LIBRARY_PATH", "LD_PRELOAD", "LD_AUDIT", "LIBPATH")
 
 # One table per tun device (nft_table), so ncclient instances for different networks on
@@ -367,16 +369,31 @@ def _delete_table(tun_dev: str) -> None:
 
 
 def _build_nft_script(unsafe_routes: list[dict], tun_dev: str, debug_log: Optional[Callable[[str], None]]) -> str:
+    """
+    The device's table. When the server sent each route's sources (route_scope), forwarding
+    from the tunnel is scoped: a subnet route only from its consumers, the exit route only
+    from its consumers and only to non-private destinations, and everything else from the
+    tunnel is dropped (a drop is final across nftables tables, so this holds whatever else
+    accepts). Without sources (servers up to 0.9.2) the rules are the plain per-route
+    accepts they always were.
+    """
     subnet_rules: list[str] = []
+    exit_rules: list[tuple[str, list[str]]] = []
     nat_rules: list[str] = []
     seen_nat_rules: set[str] = set()
     default_iface: Optional[str] = None
     default_iface_looked_up = False
+    scoped = any(isinstance(r.get("sources"), list) for r in unsafe_routes)
+    routed: list[str] = []
+
+    def _set(nets: list[str]) -> str:
+        return "{ " + ", ".join(nets) + " }"
 
     for r in unsafe_routes:
         route = (r.get("route") or "").strip()
         if not route:
             continue
+        sources = route_scope.entry_sources(r)
         if route in EXIT_ROUTES:
             # Both 0.0.0.0/0 and ::/0 NAT out the same (IPv4) default-route interface -
             # a host with genuinely separate v4/v6 uplinks isn't handled here.
@@ -386,6 +403,12 @@ def _build_nft_script(unsafe_routes: list[dict], tun_dev: str, debug_log: Option
             if not default_iface:
                 _log(f"exit-node route {route} configured but no default route found; skipping NAT for it", debug_log)
                 continue
+            if scoped:
+                v4, v6 = route_scope.by_family(sources or [])
+                src = v6 if route == "::/0" else v4
+                if src:
+                    family = "ip6" if route == "::/0" else "ip"
+                    exit_rules.append((family, src))
             nat_rule = f'    iifname "{tun_dev}" oifname "{default_iface}" masquerade'
             if nat_rule not in seen_nat_rules:
                 seen_nat_rules.add(nat_rule)
@@ -397,8 +420,33 @@ def _build_nft_script(unsafe_routes: list[dict], tun_dev: str, debug_log: Option
             _log(f"skipping invalid unsafe_route {route!r}", debug_log)
             continue
         family = "ip6" if net.version == 6 else "ip"
-        subnet_rules.append(f'    iifname "{tun_dev}" {family} daddr {net} accept')
+        routed.append(str(net))
+        if not scoped:
+            subnet_rules.append(f'    iifname "{tun_dev}" {family} daddr {net} accept')
+        else:
+            v4, v6 = route_scope.by_family(sources or [])
+            src = v6 if net.version == 6 else v4
+            if src:
+                subnet_rules.append(f'    iifname "{tun_dev}" {family} saddr {_set(src)} {family} daddr {net} accept')
+            else:
+                _log(f"route {net}: no consumers, nothing is forwarded to it", debug_log)
         subnet_rules.append(f'    {family} saddr {net} oifname "{tun_dev}" accept')
+
+    forward_rules: list[str] = []
+    if scoped:
+        # Replies to connections the LAN side opened towards a consumer.
+        forward_rules.append(f'    iifname "{tun_dev}" ct state established,related accept')
+    forward_rules.extend(subnet_rules)
+    if scoped:
+        routed_v4, routed_v6 = route_scope.by_family(routed)
+        for family, src in exit_rules:
+            blocked = route_scope.clean_networks(
+                (list(route_scope.NOT_EXIT_V6) + routed_v6) if family == "ip6" else (list(route_scope.NOT_EXIT_V4) + routed_v4)
+            )
+            forward_rules.append(
+                f'    iifname "{tun_dev}" {family} saddr {_set(src)} {family} daddr != {_set(blocked)} accept'
+            )
+        forward_rules.append(f'    iifname "{tun_dev}" drop')
 
     lines = [f"table inet {nft_table(tun_dev)} {{"]
     # The host's own addresses are not reachable from the tunnel, except the tunnel's own
@@ -413,7 +461,7 @@ def _build_nft_script(unsafe_routes: list[dict], tun_dev: str, debug_log: Option
     lines.append("    }")
     lines.append("    chain forward {")
     lines.append("        type filter hook forward priority filter; policy accept;")
-    lines.extend(subnet_rules)
+    lines.extend(forward_rules)
     lines.append("    }")
     if nat_rules:
         lines.append("    chain postrouting {")

@@ -923,7 +923,8 @@ def _fetch_advertised_routes(
     base: str,
     token: str,
     debug_log: Callable[[str], None] | None = None,
-) -> list[str]:
+    with_sources: bool = False,
+) -> list:
     """
     Best-effort fetch of the CIDRs *this* device advertises as a subnet router / exit
     node (empty for nodes that don't advertise any, and on any failure). Deliberately
@@ -931,6 +932,12 @@ def _fetch_advertised_routes(
     entries for routes it advertises itself (see backend's
     config_generator._collect_advertised_routes), so this is the only way ncclient can
     learn what host-side forwarding/NAT (linux_routing.apply_routes) it should set up.
+
+    with_sources: return route entries for apply_routes instead of CIDRs,
+    {"route": cidr, "sources": [cidr, ...]}. "sources" (who the route's "Used by"
+    consumers are, by source address) is only there when the server sent it. Servers up
+    to 0.9.2 don't, and a missing "sources" means "unknown" (no source scoping), never
+    "no one".
     """
     try:
         r = requests.get(
@@ -939,7 +946,18 @@ def _fetch_advertised_routes(
             timeout=10,
         )
         if r.ok:
-            return r.json().get("routes", [])
+            body = r.json()
+            routes = [str(x) for x in body.get("routes", []) if isinstance(x, str)]
+            if not with_sources:
+                return routes
+            sources = body.get("sources")
+            entries: list[dict] = []
+            for route in routes:
+                entry: dict = {"route": route}
+                if isinstance(sources, dict) and isinstance(sources.get(route), list):
+                    entry["sources"] = [str(x) for x in sources[route] if isinstance(x, str)]
+                entries.append(entry)
+            return entries
     except requests.RequestException as e:
         if debug_log:
             debug_log(f"advertised-routes fetch failed: {e}")
@@ -1089,7 +1107,7 @@ def run_poll_loop(
             current_tun_dev = _tun_dev_from_config(f.read()) or "nebula1"
     except OSError:
         pass
-    last_advertised_routes: list[str] | None = None  # this node's own advertised routes, for change detection (Linux routing only)
+    last_advertised_routes: list[dict] | None = None  # this node's own advertised route entries, for change detection (Linux routing only)
     last_routes_tun_dev: str | None = None  # the tun device last_advertised_routes was applied to (its nft rules match it by name)
     last_route_selection_fingerprint = None  # locally accepted subnet routes/exit node - see _route_selection_fingerprint
     details_known = False  # this network's name is in settings (see _fill_enrollment_details)
@@ -1386,7 +1404,10 @@ def run_poll_loop(
                         extra_fields=mover.heartbeat_fields() if mover is not None else None,
                     )
                     if (host_routing := platform_routing.module()) is not None:
-                        advertised_routes = _fetch_advertised_routes(base, token, dns_debug_log)
+                        advertised_routes = [
+                            e if isinstance(e, dict) else {"route": e}
+                            for e in _fetch_advertised_routes(base, token, dns_debug_log, with_sources=True)
+                        ]
                         # The device from this response's config (a new network's first
                         # poll has no config on disk yet), else the one written last.
                         # Never a guess: rules for the wrong device would NAT another
@@ -1406,7 +1427,7 @@ def run_poll_loop(
                                     host_routing.withdraw(last_routes_tun_dev, debug_log=dns_debug_log)
                                 extra = {"listen_port": _config_listen_port(output_dir)} if publishes else {}
                                 host_routing.apply_routes(
-                                    [{"route": route} for route in advertised_routes],
+                                    advertised_routes,
                                     routes_tun_dev,
                                     debug_log=dns_debug_log,
                                     **extra,

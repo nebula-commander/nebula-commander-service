@@ -33,6 +33,8 @@ import shlex
 import subprocess  # nosec B404 - shell=False with fixed or validated argv
 from typing import Callable, Optional
 
+from ncclient.core import route_scope
+
 # cli calls apply_routes() on every poll (not only when the routes change), and withdraw() on stop.
 PUBLISHES_DEVICE = True
 EXIT_ROUTES = ("0.0.0.0/0", "::/0")
@@ -261,11 +263,20 @@ def apply_routes(
             _log(f"Not applying subnet routing: unusable tun device name {tun_dev!r}", debug_log)
             return
         routes: list[str] = []
+        # Per route, its consumers' source CIDRs (route_scope), or None when the server didn't
+        # send them: the plugin then scopes each route to the device's own overlay network.
+        sources: Optional[dict[str, list[str]]] = None
         for entry in unsafe_routes or []:
             try:
-                routes.append(str(ipaddress.ip_network(str(entry.get("route") or ""), strict=False)))
+                route = str(ipaddress.ip_network(str(entry.get("route") or ""), strict=False))
             except ValueError:
                 _log(f"Skipping invalid advertised route {entry!r}", debug_log)
+                continue
+            routes.append(route)
+            entry_sources = route_scope.entry_sources(entry)
+            if entry_sources is not None:
+                sources = sources or {}
+                sources[route] = route_scope.clean_networks(sources.get(route, []) + entry_sources)
         routes = sorted(set(routes))
         details = _device_details(tun_dev)
         _ensure_group(tun_dev, details, debug_log)
@@ -279,6 +290,7 @@ def apply_routes(
             "routes": [r for r in routes if r not in EXIT_ROUTES],
             "exit_node": any(r in EXIT_ROUTES for r in routes),
             "exit_routes": [r for r in routes if r in EXIT_ROUTES],
+            "sources": sources,
         })
         if not is_opnsense() and routes:
             _set_forwarding(routes, debug_log)
